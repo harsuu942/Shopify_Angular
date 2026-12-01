@@ -2053,7 +2053,7 @@
               <button type="button" (click)="refreshDeliveryQuote()">Recalculate delivery</button>
             }
 
-            <button class="checkout-proceed-btn" (click)="beginCheckout()">
+            <button class="checkout-proceed-btn" [disabled]="!deliveryQuote()" (click)="beginCheckout()">
               @if(sessionAuth) {
                 <span>Proceed to Checkout</span>
               } @else {

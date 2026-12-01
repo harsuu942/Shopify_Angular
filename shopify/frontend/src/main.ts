@@ -3,7 +3,7 @@ import {HttpClient, HttpHeaders, provideHttpClient, withInterceptors, HttpInterc
 import {Component, HostListener, computed, inject, signal, effect} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {bootstrapApplication, Title, Meta, DomSanitizer, SafeHtml} from '@angular/platform-browser';
-import {catchError, throwError, of, forkJoin, finalize} from 'rxjs';
+import {catchError, throwError, of, forkJoin, finalize, retry, timer, switchMap, EMPTY} from 'rxjs';
 
 declare const Stripe: any;
 
@@ -2289,6 +2289,50 @@ export class App {
   discountTotal = computed(() => this.deliveryQuote()?.discount ?? 0);
   grandTotal = computed(() => this.deliveryQuote()?.total ?? 0);
 
+  private deliveryQuoteTemporarilyUnavailable(error: HttpErrorResponse): boolean {
+    return [0, 500, 502, 503, 504].includes(error.status);
+  }
+
+  private deliveryQuoteMessage(error: HttpErrorResponse): string {
+    if (this.deliveryQuoteTemporarilyUnavailable(error)) {
+      return 'The delivery service is temporarily unavailable. Select Recalculate delivery to try again.';
+    }
+    if (error.status === 400 || error.status === 409) {
+      return error.error?.message ||
+        'A basket item, selected option or quantity is no longer available. Update the quantity or remove the item and add it again from the catalogue.';
+    }
+    return error.error?.message || 'Could not calculate delivery. Select Recalculate delivery to try again.';
+  }
+
+  private reconcileBasket(cart: Line[], catalogue: Product[]): boolean {
+    let changed = false;
+    const updated = cart.map(line => {
+      const sku = line.product.sku?.trim().toLowerCase();
+      const product = sku
+        ? catalogue.find(item => item.sku?.trim().toLowerCase() === sku)
+        : catalogue.find(item => item.id === line.product.id);
+      if (!product) throw new Error(`${line.product.name} is no longer available. Remove it from your basket to continue.`);
+
+      const variantSku = line.variant?.variantSku?.trim().toLowerCase();
+      const variant = line.variant
+        ? product.variants?.find(item => variantSku
+          ? item.variantSku?.trim().toLowerCase() === variantSku
+          : item.id === line.variant?.id)
+        : undefined;
+      if (line.variant && !variant) {
+        throw new Error(`The saved option for ${product.name} is no longer available. Remove it and select an available option from the catalogue.`);
+      }
+
+      if (product.id !== line.product.id || variant?.id !== line.variant?.id) changed = true;
+      return { ...line, product, variant };
+    });
+    if (changed && this.cart() === cart) {
+      this.cart.set(updated);
+      this.save('cart', updated);
+    }
+    return changed;
+  }
+
   refreshDeliveryQuote() {
     this.deliveryQuoteRefresh.update(value => value + 1);
   }
@@ -2422,9 +2466,18 @@ export class App {
       const request = this.http.post<{shipping:number; discount:number; total:number}>('/api/checkout/shipping-quote', {
         items: cart.map(line => ({productId:line.product.id, variantId:line.variant?.id, quantity:line.quantity})),
         discountCode
-      }).subscribe({
+      }).pipe(retry({
+        count: 2,
+        delay: (error: HttpErrorResponse, attempt) =>
+          this.deliveryQuoteTemporarilyUnavailable(error) ? timer(attempt * 2000) : throwError(() => error)
+      }), catchError((error: HttpErrorResponse) => {
+        if (error.status !== 400 && error.status !== 409) return throwError(() => error);
+        return this.http.get<Product[]>('/api/products').pipe(switchMap(catalogue =>
+          this.reconcileBasket(cart, catalogue) ? EMPTY : throwError(() => error)));
+      })).subscribe({
         next: quote => this.deliveryQuote.set(quote),
-        error: error => this.deliveryQuoteError.set(error.error?.message || 'Could not calculate delivery. Review your basket and try again.')
+        error: (error: HttpErrorResponse | Error) => this.deliveryQuoteError.set(
+          error instanceof HttpErrorResponse ? this.deliveryQuoteMessage(error) : error.message)
       });
       onCleanup(() => request.unsubscribe());
     });
@@ -4378,11 +4431,11 @@ export class App {
   }
 
   basketQuantityLimit(line: Line): number {
-    if (line.product.unlimitedStock || line.variant?.unlimitedStock) return 2147483647;
+    if (line.product.unlimitedStock || line.variant?.unlimitedStock) return 99;
     const otherQuantity = this.cart().reduce((total, other) =>
       other !== line && other.product.id === line.product.id && other.variant?.id === line.variant?.id
         ? total + other.quantity : total, 0);
-    return Math.max(0, (line.variant?.stock ?? line.product.stock) - otherQuantity);
+    return Math.max(0, Math.min(99, (line.variant?.stock ?? line.product.stock) - otherQuantity));
   }
 
   changeBasketQuantity(line: Line, delta: number) {
