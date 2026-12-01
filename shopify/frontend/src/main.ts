@@ -2283,6 +2283,8 @@ export class App {
   cartCount = computed(() => this.cart().reduce((s, l) => s + l.quantity, 0));
 
   deliveryQuote = signal<{shipping: number; discount: number; total: number} | null>(null);
+  private lastBasketQuote = signal<ReturnType<typeof this.deliveryQuote>>(null);
+  basketDisplayQuote = computed(() => this.deliveryQuote() ?? (this.deliveryQuoteError() ? null : this.lastBasketQuote()));
   deliveryQuoteError = signal('');
   private deliveryQuoteRefresh = signal(0);
   shippingCost = computed(() => this.deliveryQuote()?.shipping ?? 0);
@@ -2462,6 +2464,7 @@ export class App {
       this.deliveryQuoteRefresh();
       this.deliveryQuote.set(null);
       this.deliveryQuoteError.set('');
+      if (!cart.length || view !== 'cart') this.lastBasketQuote.set(null);
       if (!cart.length || (view !== 'cart' && view !== 'checkout')) return;
       const request = this.http.post<{shipping:number; discount:number; total:number}>('/api/checkout/shipping-quote', {
         items: cart.map(line => ({productId:line.product.id, variantId:line.variant?.id, quantity:line.quantity})),
@@ -2475,7 +2478,10 @@ export class App {
         return this.http.get<Product[]>('/api/products').pipe(switchMap(catalogue =>
           this.reconcileBasket(cart, catalogue) ? EMPTY : throwError(() => error)));
       })).subscribe({
-        next: quote => this.deliveryQuote.set(quote),
+        next: quote => {
+          if (view === 'cart') this.lastBasketQuote.set(quote);
+          this.deliveryQuote.set(quote);
+        },
         error: (error: HttpErrorResponse | Error) => this.deliveryQuoteError.set(
           error instanceof HttpErrorResponse ? this.deliveryQuoteMessage(error) : error.message)
       });

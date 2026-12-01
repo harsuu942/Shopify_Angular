@@ -12796,3 +12796,7 @@ html,body,app-root{max-width:100%;overflow-x:hidden}
   .cart-line-card { grid-template-columns: 90px minmax(0, 1fr); }
   .cart-line-actions { grid-column: 1 / -1; }
 }
+
+.basket-quote-status {
+  min-height: 1.5em;
+}

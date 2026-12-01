@@ -2027,27 +2027,29 @@
 
           <div class="order-summary-sidebar">
             <h3>Order Summary</h3>
+            @let quote = basketDisplayQuote();
 
 
             <div class="summary-line">
               <span>Subtotal (inc. VAT)</span>
               <strong>{{subtotal() | currency:'GBP'}}</strong>
             </div>
-            @if(discountTotal() > 0) {
+            @if(quote && quote.discount > 0) {
               <div class="summary-line text-success">
                 <span>Promotional Discount</span>
-                <strong>-{{discountTotal() | currency:'GBP'}}</strong>
+                <strong>-{{quote.discount | currency:'GBP'}}</strong>
               </div>
             }
             <div class="summary-line">
               <span>Delivery estimate</span>
-              <strong>{{!deliveryQuote() ? 'Pending' : shippingCost() === 0 ? 'FREE' : (shippingCost() | currency:'GBP')}}</strong>
+              <strong>{{quote ? (quote.shipping === 0 ? 'FREE' : (quote.shipping | currency:'GBP')) : '—'}}</strong>
             </div>
             <div class="summary-total">
               <span>Total Payable</span>
-              <strong>{{!deliveryQuote() ? 'Pending' : (grandTotal() | currency:'GBP')}}</strong>
+              <strong>{{quote ? (quote.total | currency:'GBP') : '—'}}</strong>
             </div>
 
+            <div class="basket-quote-status small text-muted" role="status">{{!deliveryQuote() && !deliveryQuoteError() ? (quote ? 'Updating delivery…' : 'Calculating delivery…') : ''}}</div>
             @if(deliveryQuoteError()) {
               <p role="alert">{{deliveryQuoteError()}}</p>
               <button type="button" (click)="refreshDeliveryQuote()">Recalculate delivery</button>
