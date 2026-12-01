@@ -1047,7 +1047,8 @@ const authInterceptor=(req:any,next:any)=>{
   </section>
   <section class="panel" style="margin-top:16px">
       <form class="form-grid" #shippingForm="ngForm" (ngSubmit)="saveShippingSettings()">
-        <label class="full"><input type="checkbox" name="weightEnabled" [(ngModel)]="weightShippingEnabled" (ngModelChange)="enableWeightShipping($event)" style="width:auto"> Enable weight and supplier pricing</label>
+        <label class="full shipping-checkbox"><input type="checkbox" name="weightEnabled" [(ngModel)]="weightShippingEnabled" (ngModelChange)="enableWeightShipping($event)"> Use weight and supplier pricing</label>
+        <small class="full muted">When off, checkout uses the standard delivery charge. When on, it uses the basket weight and any active supplier rules.</small>
         <label>Standard delivery (£)<input name="standardRate" type="number" min="0" max="10000" step=".01" required [(ngModel)]="shippingSettings.standard"></label>
         <label>Free delivery from (£)<input name="freeFrom" type="number" min="0" max="1000000" step=".01" required [(ngModel)]="shippingSettings.freeFrom"></label>
         <label>Minimum order value (£)<input name="minimum" type="number" min="0" max="1000000" step=".01" required [(ngModel)]="shippingSettings.minimum"></label>
@@ -1057,40 +1058,48 @@ const authInterceptor=(req:any,next:any)=>{
         </label>
         @if(weightShippingEnabled) {
           <section class="full document-lines">
-            <div class="document-lines-head"><strong>Basket weight brackets</strong><button type="button" class="secondary" (click)="weightBrackets.push({upToKg:0,chargeMinor:0})">Add bracket</button></div>
+            <div class="document-lines-head"><strong>Basket weight brackets</strong><button type="button" class="secondary" (click)="weightBrackets.push({upToKg:0,charge:0})">Add bracket</button></div>
             @for(bracket of weightBrackets; track $index; let i = $index) {
-              <div class="technical-builder-grid">
+              <div class="shipping-bracket">
                 <label>Up to and including (kg)<input type="number" min="0.001" step="0.001" required [name]="'weightLimit'+i" [(ngModel)]="bracket.upToKg"></label>
-                <label>Delivery charge (pence, VAT included)<input type="number" min="0" max="1000000" step="1" required [name]="'weightCharge'+i" [(ngModel)]="bracket.chargeMinor"></label>
+                <label>Delivery charge (£, incl. VAT)<input type="number" min="0" max="10000" step="0.01" required [name]="'weightCharge'+i" [(ngModel)]="bracket.charge"></label>
                 <button type="button" class="secondary" (click)="weightBrackets.splice(i,1)" [disabled]="weightBrackets.length<=1">Remove bracket</button>
               </div>
             }
           </section>
-          <label>Above highest bracket (pence)<input type="number" name="overMaxMinor" min="0" max="1000000" required [(ngModel)]="weightOverMaxMinor"></label>
-          <label>Missing weight fallback (pence)<input type="number" name="fallbackMinor" min="0" max="1000000" required [(ngModel)]="weightFallbackMinor"></label>
-          <label>Order cap (pence)<input type="number" name="capMinor" min="0" max="1000000" required [(ngModel)]="weightCapMinor"></label>
+          <label>Overweight charge (£)<input type="number" name="overMaxMinor" min="0" max="10000" step="0.01" required [(ngModel)]="weightOverMax"></label>
+          <label>Missing weight charge (£)<input type="number" name="fallbackMinor" min="0" max="10000" step="0.01" required [(ngModel)]="weightFallback"></label>
+          <label>Maximum delivery charge (£)<input type="number" name="capMinor" min="0" max="10000" step="0.01" required [(ngModel)]="weightCap"></label>
           <section class="full document-lines">
             <div class="document-lines-head"><strong>Supplier rules</strong><button type="button" class="secondary" (click)="addShippingSupplier()">Add supplier</button></div>
             <p>Supplier names match the product’s catalogue brand. Mixed baskets use the highest applicable charge.</p>
             @for(rule of shippingSuppliers; track $index; let i = $index) {
-              <div class="technical-builder-grid">
-                <label>Supplier / brand
-                  <select [name]="'supplier'+i" required [(ngModel)]="rule.supplier">
-                    <option value="" disabled>Select a supplier or brand</option>
-                    @for(brand of shippingSupplierOptions(rule.supplier); track brand) {
-                      <option [value]="brand">{{brand}}</option>
+              <div class="shipping-supplier">
+                <div class="shipping-supplier-fields">
+                  <label>Supplier / brand
+                    <select [name]="'supplier'+i" required [(ngModel)]="rule.supplier">
+                      <option value="" disabled>Select a supplier or brand</option>
+                      @for(brand of shippingSupplierOptions(rule.supplier); track brand) {
+                        <option [value]="brand">{{brand}}</option>
+                      }
+                    </select>
+                  </label>
+                  <label>Charge mode<select [name]="'shipMode'+i" [(ngModel)]="rule.mode"><option value="WEIGHT">Weight based</option><option value="FIXED">Fixed</option><option value="MINIMUM">Minimum</option></select></label>
+                  @if(rule.mode !== 'WEIGHT') {
+                    <label>Charge (£)<input type="number" min="0" max="10000" step="0.01" required [name]="'supplierCharge'+i" [(ngModel)]="rule.amount"></label>
+                    @if(rule.vatExclusive) {
+                      <label>VAT rate (%)<input type="number" min="0" max="100" step=".01" required [name]="'vatPercent'+i" [(ngModel)]="rule.vatPercent"></label>
                     }
-                  </select>
-                </label>
-                <label>Charge mode<select [name]="'shipMode'+i" [(ngModel)]="rule.mode"><option value="WEIGHT">Weight based</option><option value="FIXED">Fixed</option><option value="MINIMUM">Minimum</option></select></label>
-                <label>Charge (pence)<input type="number" min="0" max="1000000" required [name]="'supplierCharge'+i" [(ngModel)]="rule.amountMinor"></label>
-                <label><input type="checkbox" style="width:auto" [name]="'vatExclusive'+i" [(ngModel)]="rule.vatExclusive"> Amount excludes VAT</label>
-                @if(rule.vatExclusive) {
-                  <label>VAT percentage<input type="number" min="0" max="100" step=".01" required [name]="'vatPercent'+i" [(ngModel)]="rule.vatPercent"></label>
-                }
-                <label><input type="checkbox" style="width:auto" [name]="'supplierActive'+i" [(ngModel)]="rule.active"> Active</label>
-                <label><input type="checkbox" style="width:auto" [name]="'capExempt'+i" [(ngModel)]="rule.capExempt"> Exempt from order cap</label>
-                <button type="button" class="secondary" (click)="shippingSuppliers.splice(i,1)">Remove supplier</button>
+                  }
+                </div>
+                <div class="shipping-supplier-actions">
+                  @if(rule.mode !== 'WEIGHT') {
+                    <label class="shipping-checkbox"><input type="checkbox" [name]="'vatExclusive'+i" [(ngModel)]="rule.vatExclusive"> Charge excludes VAT</label>
+                  }
+                  <label class="shipping-checkbox"><input type="checkbox" [name]="'supplierActive'+i" [(ngModel)]="rule.active"> Active</label>
+                  <label class="shipping-checkbox"><input type="checkbox" [name]="'capExempt'+i" [(ngModel)]="rule.capExempt"> Exempt from order cap</label>
+                  <button type="button" class="secondary" (click)="shippingSuppliers.splice(i,1)">Remove supplier</button>
+                </div>
               </div>
             }
           </section>
@@ -1505,19 +1514,19 @@ class App {
  companyContact = { address: '', email: '', phone: '' };
  shippingSettings = {standard: 24.99, freeFrom: 500, minimum: 0, excluded: ''};
  weightShippingEnabled = false;
- weightBrackets = [{upToKg:10,chargeMinor:1500},{upToKg:20,chargeMinor:2000},{upToKg:50,chargeMinor:3000}];
- weightOverMaxMinor = 5000;
- weightFallbackMinor = 5000;
- weightCapMinor = 5000;
- shippingSuppliers: {supplier:string;mode:string;amountMinor:number;active:boolean;capExempt:boolean;vatExclusive?:boolean;vatPercent?:number}[] = [
-   {supplier:'Kartel',mode:'FIXED',amountMinor:5000,active:true,capExempt:false},
-   {supplier:'Ultraheat',mode:'MINIMUM',amountMinor:5000,active:true,capExempt:false}
+ weightBrackets = [{upToKg:10,charge:15},{upToKg:20,charge:20},{upToKg:50,charge:30}];
+ weightOverMax = 50;
+ weightFallback = 50;
+ weightCap = 50;
+ shippingSuppliers: {supplier:string;mode:string;amount:number;active:boolean;capExempt:boolean;vatExclusive?:boolean;vatPercent?:number}[] = [
+   {supplier:'Kartel',mode:'FIXED',amount:50,active:true,capExempt:false},
+   {supplier:'Ultraheat',mode:'MINIMUM',amount:50,active:true,capExempt:false}
  ];
  enableWeightShipping(enabled: boolean) {
    if (enabled && this.shippingSettings.freeFrom === 500) this.shippingSettings.freeFrom = 300;
  }
  addShippingSupplier() {
-   this.shippingSuppliers.push({supplier:'',mode:'WEIGHT',amountMinor:0,active:true,capExempt:false});
+   this.shippingSuppliers.push({supplier:'',mode:'WEIGHT',amount:0,active:true,capExempt:false});
  }
  shippingSupplierOptions(selected: string) {
    const options = new Set([...this.productBrandOptions(), 'Kartel', 'Ultraheat']);
@@ -1544,11 +1553,13 @@ class App {
        const policy = rates.weightPolicy;
        this.weightShippingEnabled = !!policy;
        if (policy) {
-         this.weightBrackets = policy.brackets;
-         this.shippingSuppliers = policy.suppliers;
-         this.weightOverMaxMinor = policy.overMaxMinor;
-         this.weightFallbackMinor = policy.fallbackMinor;
-         this.weightCapMinor = policy.capMinor;
+         this.weightBrackets = policy.brackets.map(({upToKg, chargeMinor}: {upToKg:number; chargeMinor:number}) =>
+           ({upToKg, charge:chargeMinor / 100}));
+         this.shippingSuppliers = policy.suppliers.map(({amountMinor, ...rule}: Omit<(typeof this.shippingSuppliers)[number], 'amount'> & {amountMinor:number}) =>
+           ({...rule, amount:amountMinor / 100}));
+         this.weightOverMax = policy.overMaxMinor / 100;
+         this.weightFallback = policy.fallbackMinor / 100;
+         this.weightCap = policy.capMinor / 100;
        }
        this.go('shippingSettings');
      },
@@ -1570,8 +1581,11 @@ class App {
      minimumMinor: Math.round(this.shippingSettings.minimum * 100),
      excludedPostcodes,
      weightPolicy: this.weightShippingEnabled ? {
-       brackets: this.weightBrackets, suppliers: this.shippingSuppliers, overMaxMinor: this.weightOverMaxMinor,
-       fallbackMinor: this.weightFallbackMinor, capMinor: this.weightCapMinor
+       brackets: this.weightBrackets.map(({upToKg, charge}) => ({upToKg, chargeMinor:Math.round(charge * 100)})),
+       suppliers: this.shippingSuppliers.map(({amount, ...rule}) => ({...rule, amountMinor:Math.round(amount * 100)})),
+       overMaxMinor: Math.round(this.weightOverMax * 100),
+       fallbackMinor: Math.round(this.weightFallback * 100),
+       capMinor: Math.round(this.weightCap * 100)
      } : null
    }).pipe(finalize(() => this.savingShippingSettings.set(false))).subscribe({
      next: () => { this.shippingPreviewResult.set(''); this.notify('Shipping rates saved'); },

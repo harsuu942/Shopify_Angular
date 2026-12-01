@@ -54,7 +54,15 @@ public class ShippingSettingsController {
   public Rates get() {
     return repository.findBySlugAndStatus(SLUG, "PUBLISHED")
       .map(content -> mapper.readValue(content.body, Rates.class))
-      .orElse(new Rates(2499L, 50000L, 0, java.util.List.of(), null));
+      .orElseGet(() -> new Rates(2499L, 30000L, 0, java.util.List.of(),
+        new WeightPolicy(java.util.List.of(
+          new Bracket(java.math.BigDecimal.TEN, 1500),
+          new Bracket(java.math.BigDecimal.valueOf(20), 2000),
+          new Bracket(java.math.BigDecimal.valueOf(50), 3000)
+        ), 5000, 5000, 5000, java.util.List.of(
+          new SupplierRule("Kartel", "FIXED", 5000, true, false, false, null),
+          new SupplierRule("Ultraheat", "MINIMUM", 5000, true, false, false, null)
+        ))));
   }
 
   @GetMapping("/preview")

@@ -652,3 +652,45 @@ aside nav p { font-size: 0.72rem !important; }
 .quote-product-option span{color:#64748b;font-size:.73rem}
 .quote-product-empty{padding:14px 10px;color:#64748b;font-size:.8rem;text-align:center}
 @media(max-width:720px){.technical-builder-grid,.technical-spec-row,.technical-template-create{grid-template-columns:1fr}.technical-builder-body{padding:12px}.technical-builder-section{padding:12px}.technical-template-actions,.product-content-actions{align-items:stretch;flex-direction:column}.technical-template-buttons,.technical-template-create>div,.product-content-actions .form-actions{display:grid;grid-template-columns:1fr 1fr;width:100%}.technical-image-actions{grid-template-columns:1fr}.product-content-actions{margin-left:-20px;margin-right:-20px;padding:12px 20px}}
+
+.shipping-bracket,
+.shipping-supplier-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+  gap: 12px;
+}
+
+.shipping-bracket + .shipping-bracket {
+  margin-top: 12px;
+}
+
+.shipping-supplier {
+  padding: 14px;
+  margin-top: 12px;
+  border: 1px solid #ccd1cc;
+  border-radius: .6rem;
+  background: #fff;
+}
+
+.shipping-supplier-actions,
+.form-grid .shipping-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shipping-supplier-actions {
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 12px;
+}
+
+.shipping-supplier-actions button {
+  margin-inline-start: auto;
+}
+
+.form-grid .shipping-checkbox input {
+  width: auto;
+  margin: 0;
+}

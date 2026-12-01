@@ -2282,34 +2282,16 @@ export class App {
   subtotal = computed(() => this.cart().reduce((s, l) => s + this.linePrice(l) * l.quantity, 0));
   cartCount = computed(() => this.cart().reduce((s, l) => s + l.quantity, 0));
 
-  shippingCost = computed(() => {
-    if (this.weightShippingActive()) return this.deliveryQuote()?.shipping ?? 0;
-    if (this.appliedCoupon()?.freeShipping) return 0;
-    const rates = this.deliveryRates();
-    return Math.round(this.subtotal() * 100) >= rates.freeFromMinor ? 0 : rates.standardMinor / 100;
-  });
-  private deliveryRates = signal<{standardMinor: number; freeFromMinor: number; weightPolicy?: unknown}>({standardMinor: 2499, freeFromMinor: 50000});
-  weightShippingActive = computed(() => !!this.deliveryRates().weightPolicy);
   deliveryQuote = signal<{shipping: number; discount: number; total: number} | null>(null);
   deliveryQuoteError = signal('');
+  private deliveryQuoteRefresh = signal(0);
+  shippingCost = computed(() => this.deliveryQuote()?.shipping ?? 0);
+  discountTotal = computed(() => this.deliveryQuote()?.discount ?? 0);
+  grandTotal = computed(() => this.deliveryQuote()?.total ?? 0);
 
-  discountTotal = computed(() => {
-    if (this.weightShippingActive() && this.deliveryQuote()) return this.deliveryQuote()!.discount;
-    const coupon = this.appliedCoupon();
-    if (!coupon) return 0;
-    if (coupon.discountPercent) {
-      return (this.subtotal() * coupon.discountPercent) / 100;
-    }
-    if (coupon.discountAmount) {
-      return Math.min(this.subtotal(), coupon.discountAmount);
-    }
-    return 0;
-  });
-
-  grandTotal = computed(() => {
-    if (this.weightShippingActive() && this.deliveryQuote()) return this.deliveryQuote()!.total;
-    return Math.max(0, this.subtotal() - this.discountTotal() + this.shippingCost());
-  });
+  refreshDeliveryQuote() {
+    this.deliveryQuoteRefresh.update(value => value + 1);
+  }
 
   // Active Filter Chips
   activeFilterChips = computed<FilterChip[]>(() => {
@@ -2428,21 +2410,15 @@ export class App {
     }
   }
 
-  private loadDeliveryRates() {
-    this.http.get<{standardMinor: number; freeFromMinor: number; weightPolicy?: unknown}>('/api/checkout/shipping-rates')
-      .subscribe({next: rates => this.deliveryRates.set(rates), error: () => {}});
-  }
-
   constructor() {
-    this.loadDeliveryRates();
     effect(onCleanup => {
       const cart = this.cart();
       const discountCode = this.appliedCoupon()?.code;
       const view = this.view();
-      const enabled = this.weightShippingActive();
+      this.deliveryQuoteRefresh();
       this.deliveryQuote.set(null);
       this.deliveryQuoteError.set('');
-      if (!enabled || !cart.length || (view !== 'cart' && view !== 'checkout')) return;
+      if (!cart.length || (view !== 'cart' && view !== 'checkout')) return;
       const request = this.http.post<{shipping:number; discount:number; total:number}>('/api/checkout/shipping-quote', {
         items: cart.map(line => ({productId:line.product.id, variantId:line.variant?.id, quantity:line.quantity})),
         discountCode
@@ -4401,6 +4377,21 @@ export class App {
     return true;
   }
 
+  basketQuantityLimit(line: Line): number {
+    if (line.product.unlimitedStock || line.variant?.unlimitedStock) return 2147483647;
+    const otherQuantity = this.cart().reduce((total, other) =>
+      other !== line && other.product.id === line.product.id && other.variant?.id === line.variant?.id
+        ? total + other.quantity : total, 0);
+    return Math.max(0, (line.variant?.stock ?? line.product.stock) - otherQuantity);
+  }
+
+  changeBasketQuantity(line: Line, delta: number) {
+    const quantity = line.quantity + delta;
+    if (quantity < 1 || (delta > 0 && quantity > this.basketQuantityLimit(line))) return;
+    line.quantity = quantity;
+    this.touchCart();
+  }
+
   removeLine(line: Line) {
     this.cart.update(v => v.filter(l => l !== line));
     this.touchCart();
@@ -5015,7 +5006,7 @@ export class App {
   }
 
   placeOrder(stockValidated = false) {
-    if (this.orderSubmitting()) return;
+    if (this.orderSubmitting() || !this.deliveryQuote()) return;
     if (this.rateLimitActive()) {
       this.error.set(`Rate limit active. Please wait ${this.rateLimitSeconds()} seconds before placing your order.`);
       return;
@@ -5097,7 +5088,7 @@ export class App {
         if (intentRes?.clientSecret && intentRes.amountMinor !== Math.round(this.grandTotal() * 100)) {
           this.orderSubmitting.set(false);
           this.checkoutIdempotencyKey = crypto.randomUUID();
-          this.loadDeliveryRates();
+          this.refreshDeliveryQuote();
           this.error.set('Your order total changed. Review the updated total before paying.');
           return;
         }
