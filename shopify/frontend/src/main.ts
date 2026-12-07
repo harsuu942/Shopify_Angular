@@ -4446,6 +4446,10 @@ export class App {
 
   changeBasketQuantity(line: Line, delta: number) {
     const quantity = line.quantity + delta;
+    if (quantity === 0) {
+      this.removeLine(line);
+      return;
+    }
     if (quantity < 1 || (delta > 0 && quantity > this.basketQuantityLimit(line))) return;
     line.quantity = quantity;
     this.touchCart();

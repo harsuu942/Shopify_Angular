@@ -23,7 +23,7 @@ class CatalogueSyncService {
   private final RestClient client; private final String secret; private final ProductRepository products; private final AuditLogRepository audits; private final Path uploadDir;
   CatalogueSyncService(@Value("${app.shopify-api-url}") String url,@Value("${app.catalogue-sync-secret}") String secret,@Value("${app.upload-dir}") String uploadDir,ProductRepository products,AuditLogRepository audits){this.client=RestClient.builder().baseUrl(url).build();this.secret=secret;this.uploadDir=Path.of(uploadDir).toAbsolutePath().normalize();this.products=products;this.audits=audits;}
   boolean sync(Product product){
-    try { syncImages(product);client.post().uri("/api/internal/catalogue/sync").contentType(MediaType.APPLICATION_JSON).header("X-Catalogue-Sync-Secret",secret).body(product).retrieve().toBodilessEntity();product.syncStatus="SYNCED";product.syncError=null;product.lastSyncedAt=java.time.Instant.now();products.save(product);audit(product,"SYNC","Catalogue and images synchronized to storefront");return true; }
+    try { if (!product.archived) syncImages(product);client.post().uri("/api/internal/catalogue/sync").contentType(MediaType.APPLICATION_JSON).header("X-Catalogue-Sync-Secret",secret).body(product).retrieve().toBodilessEntity();product.syncStatus="SYNCED";product.syncError=null;product.lastSyncedAt=java.time.Instant.now();products.save(product);audit(product,"SYNC","Catalogue and images synchronized to storefront");return true; }
     catch(Exception failure) {product.syncStatus="FAILED";product.syncError=Optional.ofNullable(failure.getMessage()).orElse("Storefront unavailable");products.save(product);audit(product,"SYNC_FAILED",product.syncError);return false;}
   }
   boolean syncOrderStatus(CommerceOrder order){

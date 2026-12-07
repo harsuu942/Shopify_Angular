@@ -124,10 +124,19 @@ class ProductController {
       .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
       .body(excelBytes);
   }
-  @PostMapping("/sync-all") Map<String,Integer> syncAll(Authentication a,HttpServletRequest req){int synced=0,failed=0;for(var product:repo.findAll()){if(product.archived)continue;if(sync.sync(product))synced++;else failed++;}audit.log(a,"SYNC_ALL","PRODUCT","catalogue","Synchronized "+synced+" products; "+failed+" failed",req);return Map.of("synced",synced,"failed",failed);}
+  @PostMapping("/sync-all") Map<String,Integer> syncAll(Authentication a,HttpServletRequest req){int synced=0,failed=0;for(var product:repo.findAll()){if(product.archived && "SYNCED".equals(product.syncStatus))continue;if(sync.sync(product))synced++;else failed++;}audit.log(a,"SYNC_ALL","PRODUCT","catalogue","Synchronized "+synced+" products; "+failed+" failed",req);return Map.of("synced",synced,"failed",failed);}
   @PostMapping("/{id}/sync") Map<String,Object> syncOne(@PathVariable("id") Long id,Authentication a,HttpServletRequest req){var p=find(id);boolean ok=sync.sync(p);audit.log(a,"SYNC_ONE","PRODUCT",id,"Storefront sync for "+p.sku+" (ok="+ok+")",req);return Map.of("success",ok,"syncStatus",p.syncStatus,"syncError",java.util.Optional.ofNullable(p.syncError).orElse(""));}
   @PostMapping(value="/import-images",consumes="multipart/form-data") ImageImportResult importImages(@RequestPart("file") MultipartFile file,Authentication a,HttpServletRequest req) throws Exception {var result=imageImporter.importZip(file);audit.log(a,"IMPORT_IMAGES","PRODUCT","image-library","Matched "+result.matched()+" EAN images",req);return result;}
-  @DeleteMapping("/{id}") void archive(@PathVariable("id") Long id,Authentication a,HttpServletRequest req){var p=find(id);p.archived=true;repo.save(p);sync.sync(p);audit.log(a,"ARCHIVE","PRODUCT",id,"Archived "+p.sku,req);}
+  @DeleteMapping("/{id}")
+  Map<String, Boolean> archive(@PathVariable("id") Long id, Authentication actor, HttpServletRequest request) {
+    var product = find(id);
+    product.archived = true;
+    product.syncStatus = "PENDING";
+    repo.save(product);
+    boolean storefrontRemoved = sync.sync(product);
+    audit.log(actor, "ARCHIVE", "PRODUCT", id, "Archived " + product.sku, request);
+    return Map.of("storefrontRemoved", storefrontRemoved);
+  }
   private Product find(Long id){return repo.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Product not found"));}
   private void validate(Product p){if(p.sku==null||p.sku.isBlank()||p.name==null||p.name.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"SKU and name are required");if(p.priceMinor<0||p.costMinor<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Prices cannot be negative");if("PUBLISHED".equals(p.status)&&(p.category==null||p.category.isBlank()||p.priceMinor<=0))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Published products require category and price");var eans=new HashSet<String>();var skus=new HashSet<String>();for(var v:p.variants){if(v.variantSku==null||v.variantSku.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Every variant requires a unique Variant SKU");v.variantSku=v.variantSku.trim();if(!skus.add(v.variantSku.toLowerCase()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Variant SKU values must be unique within a product");if(v.ean!=null&&v.ean.isBlank())v.ean=null;if(v.ean!=null&&!eans.add(v.ean))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"EAN values must be unique within a product");}}
 }

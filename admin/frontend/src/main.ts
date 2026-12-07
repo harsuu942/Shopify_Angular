@@ -1072,14 +1072,14 @@ const authInterceptor=(req:any,next:any)=>{
           <label>Maximum delivery charge (£)<input type="number" name="capMinor" min="0" max="10000" step="0.01" required [(ngModel)]="weightCap"></label>
           <section class="full document-lines">
             <div class="document-lines-head"><strong>Supplier rules</strong><button type="button" class="secondary" (click)="addShippingSupplier()">Add supplier</button></div>
-            <p>Supplier names match the product’s catalogue brand. Mixed baskets use the highest applicable charge.</p>
+            <p>Supplier names match the product’s catalogue brand. Mixed baskets use the highest applicable charge. For a supplier-specific amount, choose Fixed or Minimum and leave the rule active.</p>
             @for(rule of shippingSuppliers; track $index; let i = $index) {
               <div class="shipping-supplier">
                 <div class="shipping-supplier-fields">
                   <label>Supplier / brand
                     <select [name]="'supplier'+i" required [(ngModel)]="rule.supplier">
                       <option value="" disabled>Select a supplier or brand</option>
-                      @for(brand of shippingSupplierOptions(rule.supplier); track brand) {
+                      @for(brand of shippingSupplierOptions(i); track brand) {
                         <option [value]="brand">{{brand}}</option>
                       }
                     </select>
@@ -1465,7 +1465,20 @@ class App {
  syncAllToStorefront(){this.syncingAll.set(true);this.http.post<any>('/api/products/sync-all',{}).pipe(finalize(()=>this.syncingAll.set(false)),catchError(e=>{this.notify(e.error?.message||'Sync failed. Ensure storefront is reachable.');return of(null)})).subscribe(r=>{if(r){this.notify(`Storefront sync complete: ${r.synced} products synced (${r.failed} failed)`);this.loadProducts()}})}
  syncSingleProduct(p:Product,event?:Event){if(event)event.stopPropagation();if(!p.id)return;this.syncingProductId.set(p.id);this.http.post<any>(`/api/products/${p.id}/sync`,{}).pipe(finalize(()=>this.syncingProductId.set(null)),catchError(e=>{this.notify(e.error?.message||'Sync failed for '+p.sku);return of(null)})).subscribe(r=>{if(r){p.syncStatus=r.syncStatus;if(p.status==='DRAFT'){this.notify(`⚡ Synced ${p.sku}! (Note: Status is DRAFT, so product remains hidden from Storefront until published)`)}else{this.notify(r.success?`⚡ Synced ${p.sku} to storefront`:`Sync failed: ${r.syncError||'Storefront error'}`)}this.loadProducts()}})}
  toggleProductStatus(p:Product,event?:Event){if(event)event.stopPropagation();if(!p.id)return;const next=p.status==='PUBLISHED'?'DRAFT':'PUBLISHED';const body={...p,status:next};this.http.put<any>(`/api/products/${p.id}`,body).pipe(catchError(e=>{this.notify(e.error?.message||'Could not change status');return of(null)})).subscribe(r=>{if(r){p.status=next;p.syncStatus=r.syncStatus;this.notify(next==='PUBLISHED'?`Published ${p.sku} and synced to storefront!`:`Set ${p.sku} to DRAFT (hidden from storefront)`);this.loadProducts()}})}
- deleteProduct(p:Product,event?:Event){if(event)event.stopPropagation();if(!p.id)return;if(!confirm(`Delete product "${p.name}" (${p.sku})? This will remove it from Admin and Storefront.`))return;this.http.delete<any>(`/api/products/${p.id}`).pipe(catchError(e=>{this.notify(e.error?.message||'Could not delete product');return of(null)})).subscribe(()=>{if(this.modal()?.type==='productDetails'&&this.productDraft?.id===p.id){this.closeModal()}this.notify(`Deleted product ${p.sku}`);this.loadProducts()})}
+ deleteProduct(p: Product, event?: Event) {
+   event?.stopPropagation();
+   if (!p.id || !confirm(`Delete product "${p.name}" (${p.sku}) from Admin and Storefront?`)) return;
+   this.http.delete<{storefrontRemoved: boolean}>(`/api/products/${p.id}`).subscribe({
+     next: result => {
+       if (this.modal()?.type === 'productDetails' && this.productDraft?.id === p.id) this.closeModal();
+       this.notify(result?.storefrontRemoved === false
+         ? `Archived ${p.sku} in Admin. Storefront removal failed. Use Sync all to retry.`
+         : `Deleted product ${p.sku}`);
+       this.loadProducts();
+     },
+     error: error => this.notify(error.error?.message || 'Could not delete product')
+   });
+ }
  openBulkProductsModal(){this.parsedCsvProducts.set([]);this.csvRawFilename.set('');this.bulkImportMode.set('csv');this.modal.set({type:'bulkProducts',kicker:'CATALOGUE IMPORT',title:'Bulk Product Import'})}
  onCsvFileSelected(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;this.csvRawFilename.set(file.name);file.text().then(text=>{const rows=this.parseCsv(text);if(rows.length<2){this.notify('The CSV has no product rows');return}const headers=rows[0].map(x=>x.trim().toLowerCase());const value=(row:string[],key:string)=>row[headers.indexOf(key)]?.trim()||'';const number=(row:string[],key:string,fallback=0)=>{const raw=value(row,key);const parsed=raw===''?fallback:Number(raw);return Number.isFinite(parsed)&&parsed>=0?parsed:fallback};const products=rows.slice(1).filter(r=>r.some(c=>c.trim())).map((row,index)=>({sku:value(row,'sku')||`PROD-${index+1}`,name:value(row,'name')||'Unnamed Product',brand:value(row,'brand')||'Hearth',category:value(row,'category')||'Designer Radiators',description:value(row,'description')||'',priceMinor:Math.round(number(row,'price')*100),costMinor:Math.round(number(row,'cost')*100),stock:Math.round(number(row,'stock',10)),lowStockThreshold:Math.round(number(row,'lowstockthreshold',5)),status:(value(row,'status')||'PUBLISHED').toUpperCase(),taxClass:(value(row,'taxclass')||'STANDARD').toUpperCase(),shippingClass:(value(row,'shippingclass')||'STANDARD').toUpperCase(),imageUrl:value(row,'imageurl')||undefined,variants:[]}));this.parsedCsvProducts.set(products)}).catch(e=>this.notify('Failed to parse CSV: '+e.message))}
  confirmBulkCsvImport(){const prods=this.parsedCsvProducts();if(!prods.length){this.notify('Select a valid CSV first');return}this.importingProducts.set(true);const toSend=prods.map(p=>({...p,status:this.csvAutoPublish()?'PUBLISHED':p.status}));this.http.post<any>('/api/products/import',toSend).pipe(finalize(()=>this.importingProducts.set(false)),catchError(e=>{this.notify(e.error?.message||'Import failed');return of(null)})).subscribe(res=>{if(res){this.closeModal();this.productPage.set(0);this.notify(`Imported ${res.created} new and updated ${res.updated} products! Synced to storefront.`);this.loadProducts()}})}
@@ -1528,12 +1541,16 @@ class App {
  addShippingSupplier() {
    this.shippingSuppliers.push({supplier:'',mode:'WEIGHT',amount:0,active:true,capExempt:false});
  }
- shippingSupplierOptions(selected: string) {
-   const options = new Set([...this.productBrandOptions(), 'Kartel', 'Ultraheat']);
-   if (selected) options.add(selected);
+ shippingSupplierOptions(index: number) {
+   const selected = this.shippingSuppliers[index].supplier;
    const used = new Set(this.shippingSuppliers
-     .filter(rule => rule.supplier !== selected).map(rule => rule.supplier.trim().toLowerCase()));
-   return [...options].filter(brand => !used.has(brand.trim().toLowerCase())).sort((a,b) => a.localeCompare(b));
+     .filter((_, ruleIndex) => ruleIndex !== index).map(rule => rule.supplier.trim().toLowerCase()));
+   const options = new Map<string, string>();
+   for (const brand of [...this.productBrandOptions(), 'Kartel', 'Ultraheat', selected]) {
+     const key = brand.trim().toLowerCase();
+     if (key && (!used.has(key) || brand === selected)) options.set(key, brand);
+   }
+   return [...options.values()].sort((a, b) => a.localeCompare(b));
  }
  savingShippingSettings = signal(false);
  checkingShippingPreview = signal(false);
@@ -1582,14 +1599,20 @@ class App {
      excludedPostcodes,
      weightPolicy: this.weightShippingEnabled ? {
        brackets: this.weightBrackets.map(({upToKg, charge}) => ({upToKg, chargeMinor:Math.round(charge * 100)})),
-       suppliers: this.shippingSuppliers.map(({amount, ...rule}) => ({...rule, amountMinor:Math.round(amount * 100)})),
+       suppliers: this.shippingSuppliers.map(({amount, vatExclusive, vatPercent, ...rule}) => ({
+         ...rule,
+         supplier: rule.supplier.trim(),
+         amountMinor: rule.mode === 'WEIGHT' ? 0 : Math.round(amount * 100),
+         vatExclusive: rule.mode !== 'WEIGHT' && !!vatExclusive,
+         vatPercent: rule.mode !== 'WEIGHT' && vatExclusive ? vatPercent : null
+       })),
        overMaxMinor: Math.round(this.weightOverMax * 100),
        fallbackMinor: Math.round(this.weightFallback * 100),
        capMinor: Math.round(this.weightCap * 100)
      } : null
    }).pipe(finalize(() => this.savingShippingSettings.set(false))).subscribe({
      next: () => { this.shippingPreviewResult.set(''); this.notify('Shipping rates saved'); },
-     error: () => this.notify('Could not save shipping rates')
+     error: error => this.notify(error.error?.message || 'Could not save shipping rates. Check the bracket limits and supplier rules.')
    });
  }
 

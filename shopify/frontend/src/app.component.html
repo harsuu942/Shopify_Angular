@@ -1981,7 +1981,7 @@
       <div class="page-title-row">
         <div>
           <span class="eyebrow-tag">YOUR SELECTION</span>
-          <h1>Shopping Basket ({{cartCount()}} items)</h1>
+          <h1>Shopping Basket ({{cartCount()}} {{cartCount() === 1 ? 'item' : 'items'}})</h1>
         </div>
       </div>
 
@@ -2011,7 +2011,7 @@
 
                 <div class="cart-line-actions">
                   <div class="line-quantity-control" role="group" [attr.aria-label]="'Quantity for ' + line.product.name">
-                    <button type="button" (click)="changeBasketQuantity(line, -1)" [disabled]="line.quantity <= 1" aria-label="Decrease quantity">−</button>
+                    <button type="button" (click)="changeBasketQuantity(line, -1)" [attr.aria-label]="line.quantity === 1 ? 'Remove ' + line.product.name : 'Decrease quantity'">−</button>
                     <strong aria-live="polite">{{line.quantity}}</strong>
                     <button type="button" (click)="changeBasketQuantity(line, 1)" [disabled]="line.quantity >= basketQuantityLimit(line)" aria-label="Increase quantity">+</button>
                   </div>
