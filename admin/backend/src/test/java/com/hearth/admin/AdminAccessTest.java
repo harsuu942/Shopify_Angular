@@ -42,6 +42,20 @@ class AdminAccessTest {
             authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList());
       });
       SecurityContextHolder.clearContext();
+      role.disabled = true;
+      filter.doFilter(request(token), new MockHttpServletResponse(), (request, response) ->
+          assertTrue(SecurityContextHolder.getContext().getAuthentication().getAuthorities().isEmpty()));
+      SecurityContextHolder.clearContext();
+
+      role.disabled = false;
+      filter.doFilter(request(token), new MockHttpServletResponse(), (request, response) ->
+          assertEquals(1, SecurityContextHolder.getContext().getAuthentication().getAuthorities().size()));
+      SecurityContextHolder.clearContext();
+
+      when(roles.findByCode(role.code)).thenReturn(Optional.empty());
+      filter.doFilter(request(token), new MockHttpServletResponse(), (request, response) ->
+          assertTrue(SecurityContextHolder.getContext().getAuthentication().getAuthorities().isEmpty()));
+      SecurityContextHolder.clearContext();
       user.active = false;
       filter.doFilter(request(token), new MockHttpServletResponse(), (request, response) ->
           assertNull(SecurityContextHolder.getContext().getAuthentication()));

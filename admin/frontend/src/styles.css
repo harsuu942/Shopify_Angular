@@ -694,3 +694,9 @@ aside nav p { font-size: 0.72rem !important; }
   width: auto;
   margin: 0;
 }
+
+.role-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

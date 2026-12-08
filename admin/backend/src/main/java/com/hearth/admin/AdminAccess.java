@@ -24,6 +24,13 @@ class AdminRole extends BaseEntity {
   String name;
   @Column(nullable = false, length = 1000)
   String modules = "";
+
+  // Rows created before status was introduced have a null value and remain active.
+  Boolean disabled;
+
+  boolean isActive() {
+    return !Boolean.TRUE.equals(disabled);
+  }
 }
 
 interface AdminRoleRepository extends JpaRepository<AdminRole, Long> {
@@ -51,7 +58,7 @@ class AdminAccess {
     if (isSuperAdmin(user)) return MODULES;
     if ("CATALOGUE_MANAGER".equals(user.role)) return LEGACY_CATALOGUE;
     if (user.role == null) return List.of();
-    return roles.findByCode(user.role).map(this::modules).orElseGet(List::of);
+    return roles.findByCode(user.role).filter(AdminRole::isActive).map(this::modules).orElseGet(List::of);
   }
 
   List<String> modules(AdminRole role) {
@@ -85,7 +92,8 @@ class AdminAccessController {
   }
 
   record RoleInput(@NotBlank @Size(max = 60) String name, @NotNull @Size(max = 19) Set<@NotBlank String> modules) {}
-  record RoleView(String code, String name, List<String> modules) {}
+  record RoleView(String code, String name, List<String> modules, boolean active) {}
+  record RoleStatus(@NotNull Boolean active) {}
   record StaffView(Long id, String name, String email, String role, boolean active, boolean superAdmin) {}
   record StaffInput(@NotBlank @Size(max = 100) String name, @NotBlank @Email @Size(max = 254) String email,
                     @NotBlank @Size(min = 12, max = 72) String password, @NotBlank String role) {}
@@ -111,9 +119,28 @@ class AdminAccessController {
     return saveRole(findRole(code), input, actor, request);
   }
 
+  @PutMapping("/roles/{code}/status")
+  RoleView updateRoleStatus(@PathVariable("code") String code, @Valid @RequestBody RoleStatus input,
+                            Authentication actor, HttpServletRequest request) {
+    var role = findRole(code);
+    role.disabled = !input.active();
+    roles.save(role);
+    audit.log(actor, "ACCESS_UPDATE", "ADMIN_ROLE", role.code,
+        input.active() ? "Activated role" : "Deactivated role", request);
+    return roleView(role);
+  }
+
+  @DeleteMapping("/roles/{code}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void deleteRole(@PathVariable("code") String code, Authentication actor, HttpServletRequest request) {
+    var role = findRole(code);
+    roles.delete(role);
+    audit.log(actor, "DELETE", "ADMIN_ROLE", role.code, "Deleted role and revoked its permissions", request);
+  }
+
   @PostMapping("/users")
   StaffView createUser(@Valid @RequestBody StaffInput input, Authentication actor, HttpServletRequest request) {
-    var role = findRole(input.role());
+    var role = activeRole(input.role());
     var email = input.email().strip().toLowerCase(Locale.ROOT);
     if (users.findByEmailIgnoreCase(email).isPresent()) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already in use");
@@ -136,11 +163,17 @@ class AdminAccessController {
                        Authentication actor, HttpServletRequest request) {
     var user = users.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     if (access.isSuperAdmin(user)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-    user.role = findRole(input.role()).code;
+    user.role = activeRole(input.role()).code;
     user.active = input.active();
     users.save(user);
     audit.log(actor, "ACCESS_UPDATE", "ADMIN_USER", user.id, "Updated staff role or status", request);
     return staffView(user);
+  }
+
+  private AdminRole activeRole(String code) {
+    var role = findRole(code);
+    if (!role.isActive()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an active role");
+    return role;
   }
 
   private AdminRole findRole(String code) {
@@ -160,7 +193,7 @@ class AdminAccessController {
   }
 
   private RoleView roleView(AdminRole role) {
-    return new RoleView(role.code, role.name, access.modules(role));
+    return new RoleView(role.code, role.name, access.modules(role), role.isActive());
   }
 
   private StaffView staffView(AdminUser user) {

@@ -14,9 +14,8 @@ interface TechnicalFeature{title:string;description:string}
 interface TechnicalTemplate{id:string;name:string;specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string}}
 interface ProductTechnicalData{enabled:boolean;template:string;sectionTitle:string;overview:string;deliveryDetails:string;guaranteeDetails:string;relatedSkus:string;includedItems:string[];features:TechnicalFeature[];specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string};schematic:{imageUrl:string;displayWidth:number;displayHeight:number;alt:string;caption:string}}
 interface User{name:string;email:string;role:string;superAdmin?:boolean;modules?:string[]}
-interface StaffRole{code:string;name:string;modules:string[]}
-interface StaffAccount{id:number;name:string;email:string;role:string;active:boolean;superAdmin:boolean}
-interface AccessSettings{modules:string[];roles:StaffRole[];users:StaffAccount[]}
+interface StaffRole{code:string;name:string;modules:string[];active:boolean}
+interface AccessSettings{modules:string[];roles:StaffRole[]}
 
 const authInterceptor=(req:any,next:any)=>{
   const token=sessionStorage.getItem('hearth_admin_token') || localStorage.getItem('hearth_admin_token');
@@ -81,18 +80,46 @@ const authInterceptor=(req:any,next:any)=>{
     @if(accessSettings(); as settings) {
       <section class="panel">
         <form class="form-grid" #roleForm="ngForm" (ngSubmit)="saveStaffRole()">
-          <h2 class="full">Module permissions</h2>
-          <label>Role to edit<select name="editRole" [ngModel]="roleDraft.code" (ngModelChange)="editStaffRole($event)">
-            <option value="">Create a role</option>
-            @for(role of settings.roles; track role.code) { <option [value]="role.code">{{role.name}}</option> }
-          </select></label>
+          <h2 class="full">{{roleDraft.code ? 'Edit role permissions' : 'Create a role'}}</h2>
           <label>Role name<input name="roleName" maxlength="60" required [(ngModel)]="roleDraft.name"></label>
           @for(module of settings.modules; track module) {
             <label class="shipping-checkbox"><input type="checkbox" [name]="'module_'+module"
               [ngModel]="roleDraft.modules.includes(module)" (ngModelChange)="toggleStaffModule(module, $event)"> {{moduleLabel(module)}}</label>
           }
-          <div class="form-actions full"><button class="primary" [disabled]="roleForm.invalid || accessSaving()">Save role</button></div>
+          <div class="form-actions full">
+            @if(roleDraft.code) { <button type="button" class="secondary" (click)="editStaffRole('')">Cancel edit</button> }
+            <button class="primary" [disabled]="roleForm.invalid || accessSaving()">Save role</button></div>
         </form>
+      </section>
+      <section class="panel">
+        <h2>Roles</h2>
+        @if(settings.roles.length) {
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Role</th><th scope="col">Module permissions</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+              <tbody>
+                @for(role of settings.roles; track role.code) {
+                  <tr>
+                    <td><strong>{{role.name}}</strong></td>
+                    <td>{{roleModuleLabels(role) || 'No modules assigned'}}</td>
+                    <td>{{role.active === false ? 'Inactive' : 'Active'}}</td>
+                    <td>
+                      <div class="role-actions">
+                        <button type="button" class="secondary" [disabled]="accessSaving()" (click)="editStaffRole(role.code)">Edit</button>
+                        <button type="button" class="secondary" [disabled]="accessSaving()" (click)="setStaffRoleActive(role)">
+                          {{role.active === false ? 'Activate' : 'Deactivate'}}
+                        </button>
+                        <button type="button" class="danger-action" [disabled]="accessSaving()" (click)="deleteStaffRole(role)">Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p>No roles yet.</p>
+        }
       </section>
       <section class="panel">
         <form class="form-grid" #staffForm="ngForm" (ngSubmit)="createStaff()">
@@ -101,28 +128,12 @@ const authInterceptor=(req:any,next:any)=>{
           <label>Email<input type="email" email name="staffEmail" maxlength="254" required [(ngModel)]="staffDraft.email"></label>
           <label>Initial password<input type="password" autocomplete="new-password" name="staffPassword" minlength="12" maxlength="72" required [(ngModel)]="staffDraft.password"></label>
           <label>Role<select name="staffRole" required [(ngModel)]="staffDraft.role"><option value="">Select a role</option>
-            @for(role of settings.roles; track role.code) { <option [value]="role.code">{{role.name}}</option> }
+            @for(role of activeStaffRoles(); track role.code) { <option [value]="role.code">{{role.name}}</option> }
           </select></label>
           <div class="form-actions full"><button class="primary" [disabled]="staffForm.invalid || accessSaving()">Create user</button></div>
         </form>
       </section>
-      <section class="panel">
-        <h2>Staff accounts</h2>
-        @for(account of settings.users; track account.id) {
-          <form class="form-grid" (ngSubmit)="saveStaff(account)">
-            <div><strong>{{account.name}}</strong><br>{{account.email}}</div>
-            @if(account.superAdmin) { <strong>Super admin</strong> }
-            @else {
-              <label>Role<select name="accountRole" required [(ngModel)]="account.role">
-                @if(account.role === 'CATALOGUE_MANAGER') { <option value="CATALOGUE_MANAGER">Catalogue manager (existing)</option> }
-                @for(role of settings.roles; track role.code) { <option [value]="role.code">{{role.name}}</option> }
-              </select></label>
-              <label class="shipping-checkbox"><input type="checkbox" name="accountActive" [(ngModel)]="account.active"> Active</label>
-              <div class="form-actions"><button class="secondary" [disabled]="accessSaving() || !account.role">Save user</button></div>
-            }
-          </form>
-        }
-      </section>
+
     }
   }
 
@@ -1521,7 +1532,7 @@ class App {
  accessSettings = signal<AccessSettings | null>(null);
  accessError = signal('');
  accessSaving = signal(false);
- roleDraft: StaffRole = {code:'', name:'', modules:[]};
+ roleDraft: StaffRole = {code:'', name:'', modules:[], active:true};
  staffDraft = {name:'', email:'', password:'', role:''};
 
  canAccess(view: View | 'companySettings'): boolean {
@@ -1562,7 +1573,7 @@ class App {
 
  editStaffRole(code: string) {
    const role = this.accessSettings()?.roles.find(item => item.code === code);
-   this.roleDraft = role ? {...role, modules:[...role.modules]} : {code:'', name:'', modules:[]};
+   this.roleDraft = role ? {...role, modules:[...role.modules]} : {code:'', name:'', modules:[], active:true};
  }
 
  toggleStaffModule(module: string, allowed: boolean) {
@@ -1572,7 +1583,7 @@ class App {
  saveStaffRole() {
    const {code, name, modules} = this.roleDraft;
    this.saveAccess(code ? 'PUT' : 'POST', code ? `/api/access/roles/${code}` : '/api/access/roles', {name, modules}, () => {
-     this.roleDraft = {code:'', name:'', modules:[]};
+     this.roleDraft = {code:'', name:'', modules:[], active:true};
    });
  }
 
@@ -1582,11 +1593,27 @@ class App {
    });
  }
 
- saveStaff(account: StaffAccount) {
-   this.saveAccess('PUT', `/api/access/users/${account.id}`, {role:account.role, active:account.active});
+ activeStaffRoles = computed(() => this.accessSettings()?.roles.filter(role => role.active !== false) ?? []);
+
+ roleModuleLabels(role: StaffRole): string {
+   return role.modules.map(module => this.moduleLabel(module)).join(', ');
  }
 
- private saveAccess(method: string, path: string, body: object, onSaved = () => {}) {
+ setStaffRoleActive(role: StaffRole) {
+   this.saveAccess('PUT', `/api/access/roles/${role.code}/status`, {active: role.active === false}, () => {
+     if (this.staffDraft.role === role.code) this.staffDraft.role = '';
+   });
+ }
+
+ deleteStaffRole(role: StaffRole) {
+   if (!confirm(`Delete "${role.name}"? Staff assigned to this role will lose its module access.`)) return;
+   this.saveAccess('DELETE', `/api/access/roles/${role.code}`, undefined, () => {
+     if (this.roleDraft.code === role.code) this.editStaffRole('');
+     if (this.staffDraft.role === role.code) this.staffDraft.role = '';
+   });
+ }
+
+ private saveAccess(method: string, path: string, body: object | undefined, onSaved = () => {}) {
    this.accessError.set('');
    this.accessSaving.set(true);
    this.http.request(method, path, {body}).pipe(finalize(() => this.accessSaving.set(false))).subscribe({
