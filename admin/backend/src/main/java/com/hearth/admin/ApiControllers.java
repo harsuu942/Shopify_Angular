@@ -25,7 +25,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
 record LoginRequest(@NotBlank @Email String email,@NotBlank String password) {}
-record LoginResponse(String token,String name,String email,String role) {}
+record LoginResponse(String token,String name,String email,String role,boolean superAdmin,List<String> modules) {}
 record StockRequest(@Positive int quantity,String type,@NotBlank String warehouse,@NotBlank String reason,String reference,
                     Long variantId,String variantSku) {}
 
@@ -33,30 +33,61 @@ record StockRequest(@Positive int quantity,String type,@NotBlank String warehous
 class AuthController {
   private final AdminUserRepository users; private final PasswordEncoder encoder; private final JwtService jwt;
   private final AuditService audit;
+  private final AdminAccess access;
   private final Map<String,List<Instant>> attempts=new ConcurrentHashMap<>();
-  AuthController(AdminUserRepository users,PasswordEncoder encoder,JwtService jwt,AuditService audit){this.users=users;this.encoder=encoder;this.jwt=jwt;this.audit=audit;}
+  AuthController(AdminUserRepository users,PasswordEncoder encoder,JwtService jwt,AuditService audit,AdminAccess access){this.users=users;this.encoder=encoder;this.jwt=jwt;this.audit=audit;this.access=access;}
   @PostMapping("/login") LoginResponse login(@Valid @RequestBody LoginRequest r,HttpServletRequest request){
     var key=request.getRemoteAddr()+":"+r.email().toLowerCase(); var cutoff=Instant.now().minusSeconds(900);
     var recent=attempts.computeIfAbsent(key,k->new ArrayList<>()); synchronized(recent){recent.removeIf(t->t.isBefore(cutoff)); if(recent.size()>=5) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Too many attempts. Try again later."); recent.add(Instant.now());}
     var u=users.findByEmailIgnoreCase(r.email()).filter(x->x.active&&encoder.matches(r.password(),x.passwordHash)).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid email or password"));
-    attempts.remove(key);audit.log(u.email,"LOGIN","ADMIN_USER",u.email,"Successful administrator login",request);return new LoginResponse(jwt.create(u),u.name,u.email,u.role);
+    attempts.remove(key);audit.log(u.email,"LOGIN","ADMIN_USER",u.email,"Successful administrator login",request);return new LoginResponse(jwt.create(u),u.name,u.email,u.role,access.isSuperAdmin(u),access.modules(u));
+  }
+  @GetMapping("/me") AdminAccess.Profile me(Authentication auth) {
+    return access.profile(users.findByEmailIgnoreCase(auth.getName()).orElseThrow());
   }
   @PostMapping("/logout") @ResponseStatus(HttpStatus.NO_CONTENT) void logout(Authentication authentication,HttpServletRequest request){audit.log(authentication,"LOGOUT","ADMIN_USER",authentication.getName(),"Administrator signed out",request);}
 }
 
-@RestController @RequestMapping("/api/dashboard")
-@PreAuthorize("hasRole('ADMIN')")
+@RestController @RequestMapping("/api")
 class DashboardController {
   private final ProductRepository products; private final CustomerRepository customers; private final QuotationRepository quotes; private final CommerceOrderRepository orders; private final AuditLogRepository audits;
   DashboardController(ProductRepository p,CustomerRepository c,QuotationRepository q,CommerceOrderRepository o,AuditLogRepository a){products=p;customers=c;quotes=q;orders=o;audits=a;}
-  @GetMapping Map<String,Object> dashboard(){
-    long revenue=orders.findAll().stream().filter(o->"PAID".equals(o.paymentStatus)).mapToLong(o->o.totalMinor).sum();
-    return Map.of("revenueMinor",revenue,"orders",orders.count(),"customers",customers.count(),"products",products.countByArchivedFalse(),"lowStock",products.countByArchivedFalseAndStockLessThanEqual(10),"draftProducts",products.countByArchivedFalseAndStatus("DRAFT"),"openQuotes",quotes.countByStatus("SENT")+quotes.countByStatus("VIEWED"),"paymentExceptions",orders.countByPaymentStatus("FAILED"),"recentOrders",orders.findAll(PageRequest.of(0,5,Sort.by(Sort.Direction.DESC,"createdAt"))).getContent(),"recentActivity",audits.findAll(PageRequest.of(0,6,Sort.by(Sort.Direction.DESC,"createdAt"))).getContent());
+  @GetMapping("/dashboard")
+  @PreAuthorize("hasAuthority('MODULE_dashboard')")
+  Map<String, Object> dashboard(Authentication auth) {
+    var data = metrics();
+    if (allowed(auth, "orders")) {
+      data.put("recentOrders", orders.findAll(PageRequest.of(0, 5, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent());
+    }
+    if (allowed(auth, "audit")) {
+      data.put("recentActivity", audits.findAll(PageRequest.of(0, 6, Sort.by(Sort.Direction.DESC, "createdAt"))).getContent());
+    }
+    return data;
+  }
+
+  @GetMapping("/reports")
+  @PreAuthorize("hasAuthority('MODULE_reports')")
+  Map<String, Object> reports() {
+    return metrics();
+  }
+
+  private Map<String, Object> metrics() {
+    long revenue = orders.findAll().stream().filter(order -> "PAID".equals(order.paymentStatus))
+        .mapToLong(order -> order.totalMinor).sum();
+    return new HashMap<>(Map.of("revenueMinor", revenue, "orders", orders.count(), "customers", customers.count(),
+        "products", products.countByArchivedFalse(), "lowStock", products.countByArchivedFalseAndStockLessThanEqual(10),
+        "draftProducts", products.countByArchivedFalseAndStatus("DRAFT"),
+        "openQuotes", quotes.countByStatus("SENT") + quotes.countByStatus("VIEWED"),
+        "paymentExceptions", orders.countByPaymentStatus("FAILED")));
+  }
+
+  private boolean allowed(Authentication auth, String module) {
+    return auth.getAuthorities().stream().anyMatch(authority -> authority.getAuthority().equals("MODULE_" + module));
   }
 }
 
 @RestController @RequestMapping("/api/products")
-@PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+@PreAuthorize("hasAuthority('MODULE_products')")
 class ProductController {
   private final ProductRepository repo; private final AuditService audit; private final CatalogueSyncService sync; private final TermaWorkbookImporter workbookImporter; private final EanImageLibraryImporter imageImporter;
   ProductController(ProductRepository repo,AuditService audit,CatalogueSyncService sync,TermaWorkbookImporter workbookImporter,EanImageLibraryImporter imageImporter){this.repo=repo;this.audit=audit;this.sync=sync;this.workbookImporter=workbookImporter;this.imageImporter=imageImporter;}
@@ -142,7 +173,7 @@ class ProductController {
 }
 
 @RestController @RequestMapping("/api/customers")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('MODULE_customers')")
 class CustomerController {
   private final CustomerRepository repo;
   private final CatalogueSyncService sync;
@@ -154,7 +185,7 @@ class CustomerController {
 }
 
 @RestController @RequestMapping("/api/quotations")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('MODULE_quotes')")
 class QuotationController {
   private final QuotationRepository repo; private final AdminDocumentMailService mail;
   private final CompanyContactController companyContact;
@@ -214,7 +245,7 @@ class QuotationController {
 }
 
 @RestController @RequestMapping("/api/purchase-orders")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('MODULE_purchaseOrders')")
 class PurchaseOrderController {
   private final PurchaseOrderRepository repo;
   private final AdminDocumentMailService mail;
@@ -266,7 +297,7 @@ class PurchaseOrderController {
 }
 
 @RestController @RequestMapping("/api/orders")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('MODULE_orders')")
 class OrderController {
   private final CommerceOrderRepository repo;
   private final ProductRepository products;
@@ -421,7 +452,7 @@ class OrderController {
 record RestockItem(Long productId, String productSku, String variantSku, String variantEan, int quantity) {}
 
 @RestController @RequestMapping("/api/inventory")
-@PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+@PreAuthorize("hasAuthority('MODULE_inventory')")
 class InventoryController {
   private final ProductRepository products; private final InventoryTransactionRepository txs; private final AuditService audit; private final CatalogueSyncService sync;
   InventoryController(ProductRepository p,InventoryTransactionRepository t,AuditService a,CatalogueSyncService sync){products=p;txs=t;audit=a;this.sync=sync;}
@@ -465,7 +496,7 @@ class InventoryController {
 }
 
 @RestController @RequestMapping("/api/promotions")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('MODULE_promotions')")
 class PromotionController {
   private final PromotionRepository repo; private final CatalogueSyncService sync;
   PromotionController(PromotionRepository r, CatalogueSyncService sync){this.repo=r;this.sync=sync;}
@@ -476,7 +507,7 @@ class PromotionController {
 }
 
 @RestController @RequestMapping("/api/inquiries")
-@PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+@PreAuthorize("hasAuthority('MODULE_inquiries')")
 class InquiryController {
   private final CustomerInquiryRepository repo;
   private final CommerceOrderRepository orders;
@@ -784,7 +815,7 @@ class InternalSyncController {
 }
 
 @RestController @RequestMapping("/api/reviews")
-@PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+@PreAuthorize("hasAuthority('MODULE_reviews')")
 class ReviewController {
   private final ProductReviewRepository repo;
   private final CatalogueSyncService sync;
@@ -880,7 +911,7 @@ class ReviewController {
 }
 
 @RestController @RequestMapping("/api/companies")
-@PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+@PreAuthorize("hasAuthority('MODULE_companies')")
 class CompanyController {
   private final BrandRepository brandRepo;
   private final ProductRepository productRepo;
@@ -1041,7 +1072,7 @@ record StorefrontOrderItem(Long productId, Long variantId, String sku, String pr
                            String variantSku, String variantEan, int quantity, long priceMinor){}
 
 @RestController @RequestMapping("/api/content")
-@PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+@PreAuthorize("hasAuthority('MODULE_content')")
 class CmsController {
   private final CmsContentRepository repo;
   private final Path uploadDir;
@@ -1054,15 +1085,17 @@ class CmsController {
     Files.createDirectories(this.uploadDir);
   }
 
-  @GetMapping List<CmsContent> list(){return repo.findAll(Sort.by(Sort.Direction.DESC,"updatedAt"));}
-  @GetMapping("/{id}") CmsContent get(@PathVariable("id") Long id){return repo.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Page not found"));}
+  @GetMapping List<CmsContent> list(){return repo.findAll(Sort.by(Sort.Direction.DESC,"updatedAt")).stream().filter(c -> !reserved(c)).toList();}
+  @GetMapping("/{id}") CmsContent get(@PathVariable("id") Long id){return repo.findById(id).filter(content -> !reserved(content)).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Page not found"));}
   @PostMapping CmsContent create(@RequestBody CmsContent c){
+    rejectReserved(c);
     c.id=null;
     if("PUBLISHED".equals(c.status)&&c.publishedAt==null)c.publishedAt=Instant.now();
     return repo.save(c);
   }
   @PutMapping("/{id}") CmsContent update(@PathVariable("id") Long id,@RequestBody CmsContent p){
-    var c=repo.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Page not found"));
+    rejectReserved(p);
+    var c=repo.findById(id).filter(content -> !reserved(content)).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Page not found"));
     c.title=p.title;
     c.slug=p.slug;
     c.type=p.type;
@@ -1080,7 +1113,16 @@ class CmsController {
     if("PUBLISHED".equals(c.status)&&c.publishedAt==null)c.publishedAt=Instant.now();
     return repo.save(c);
   }
-  @DeleteMapping("/{id}") void delete(@PathVariable("id") Long id){repo.deleteById(id);}
+  @DeleteMapping("/{id}") void delete(@PathVariable("id") Long id){repo.delete(get(id));}
+
+  private boolean reserved(CmsContent content) {
+    return "SETTINGS".equalsIgnoreCase(content.type) || (content.slug != null &&
+        Set.of("shipping-settings", "company-contact", "social-links").contains(content.slug.strip().toLowerCase(Locale.ROOT)));
+  }
+
+  private void rejectReserved(CmsContent content) {
+    if (reserved(content)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use the settings module");
+  }
 
   @PostMapping(value="/upload-pdf", consumes=org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
   Map<String,Object> uploadPdf(@RequestPart("file") MultipartFile file) throws java.io.IOException {
@@ -1109,7 +1151,7 @@ class CmsController {
 }
 
 @RestController @RequestMapping("/api/banners")
-@PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+@PreAuthorize("hasAuthority('MODULE_banners')")
 class BannerController {
   private final CmsContentRepository repo;
 
@@ -1191,7 +1233,7 @@ class BannerController {
 }
 
 @RestController @RequestMapping("/api/settings/company-contact")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('MODULE_companySettings')")
 class CompanyContactController {
   private static final String SLUG = "company-contact";
   private final CmsContentRepository repo;
@@ -1257,7 +1299,7 @@ class SocialSettingsController {
   }
 
   @PutMapping
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_companySettings')")
   public Map<String, String> update(@RequestBody Map<String, String> links) {
     var existing = repo.findAll().stream().filter(x -> "social-links".equalsIgnoreCase(x.slug)).findFirst();
     var c = existing.orElseGet(CmsContent::new);
@@ -1285,6 +1327,7 @@ class NavigationMenuController {
     this.repo = repo;
   }
 
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @GetMapping
   public List<NavigationMenu> list() {
     if (repo.count() == 0) {
@@ -1293,13 +1336,14 @@ class NavigationMenuController {
     return repo.findAllByOrderBySortOrderAsc();
   }
 
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @GetMapping("/{id}")
   public NavigationMenu get(@PathVariable("id") Long id) {
     return repo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
   }
 
   @PostMapping
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @Transactional
   public NavigationMenu create(@RequestBody NavigationMenu incoming) {
     incoming.id = null;
@@ -1327,7 +1371,7 @@ class NavigationMenuController {
   }
 
   @PutMapping("/{id}")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @Transactional
   public NavigationMenu update(@PathVariable("id") Long id, @RequestBody NavigationMenu incoming) {
     var existing = repo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
@@ -1358,7 +1402,7 @@ class NavigationMenuController {
   }
 
   @PostMapping("/{id}/toggle-status")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @Transactional
   public NavigationMenu toggleStatus(@PathVariable("id") Long id) {
     var existing = repo.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Navigation menu not found"));
@@ -1367,7 +1411,7 @@ class NavigationMenuController {
   }
 
   @PostMapping("/{id}/move-up")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @Transactional
   public List<NavigationMenu> moveUp(@PathVariable("id") Long id) {
     var all = repo.findAllByOrderBySortOrderAsc();
@@ -1393,7 +1437,7 @@ class NavigationMenuController {
   }
 
   @PostMapping("/{id}/move-down")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @Transactional
   public List<NavigationMenu> moveDown(@PathVariable("id") Long id) {
     var all = repo.findAllByOrderBySortOrderAsc();
@@ -1419,7 +1463,7 @@ class NavigationMenuController {
   }
 
   @PostMapping("/reorder")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   @Transactional
   public List<NavigationMenu> reorder(@RequestBody List<Map<String, Object>> items) {
     for (var m : items) {
@@ -1449,13 +1493,13 @@ class NavigationMenuController {
   }
 
   @DeleteMapping("/{id}")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   public void delete(@PathVariable("id") Long id) {
     repo.deleteById(id);
   }
 
   @PostMapping("/reset-defaults")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_navigation')")
   public List<NavigationMenu> resetDefaults() {
     repo.deleteAll();
     seedDefaultMenus();
@@ -1622,7 +1666,7 @@ class InternalNavigationController {
 }
 
 @RestController @RequestMapping("/api/audit")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasAuthority('MODULE_audit')")
 class AuditController { private final AuditLogRepository repo; AuditController(AuditLogRepository r){repo=r;} @GetMapping Page<AuditLog> list(@RequestParam(value="page", defaultValue="0") int page,@RequestParam(value="size", defaultValue="10") int size){var safePage=Math.max(0,page);var safeSize=Math.max(1,Math.min(size,100));return repo.findAll(PageRequest.of(safePage,safeSize,Sort.by(Sort.Direction.DESC,"createdAt")));} }
 
 @org.springframework.stereotype.Service

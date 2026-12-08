@@ -38,6 +38,7 @@ class SecurityConfig {
     return http.csrf(c->c.disable()).cors(c->c.configurationSource(cors))
       .sessionManagement(s->s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
       .authorizeHttpRequests(a->a.requestMatchers("/api/auth/login","/actuator/health","/api/internal/**").permitAll().requestMatchers(HttpMethod.GET,"/api/settings/shipping","/api/product-images/**","/api/products/import-workbook/sample").permitAll().anyRequest().authenticated())
+      .exceptionHandling(e -> e.authenticationEntryPoint((request, response, failure) -> response.setStatus(401)))
       .addFilterBefore(jwt, UsernamePasswordAuthenticationFilter.class)
       .headers(h->h.frameOptions(f->f.deny()).contentTypeOptions(c->{})
         .contentSecurityPolicy(c->c.policyDirectives("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
@@ -63,7 +64,13 @@ class JwtService {
 @Component
 class JwtFilter extends OncePerRequestFilter {
   private final JwtService jwt;
-  JwtFilter(JwtService jwt){this.jwt=jwt;}
+  private final AdminUserRepository users;
+  private final AdminAccess access;
+  JwtFilter(JwtService jwt, AdminUserRepository users, AdminAccess access) {
+    this.jwt = jwt;
+    this.users = users;
+    this.access = access;
+  }
   protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws java.io.IOException,jakarta.servlet.ServletException {
     var h=req.getHeader(HttpHeaders.AUTHORIZATION);
     if(h!=null && !h.isBlank()) {
@@ -72,12 +79,21 @@ class JwtFilter extends OncePerRequestFilter {
       else if (h.startsWith("Basic ") || h.startsWith("basic ")) rawToken = h.substring(6).trim();
       else if (h.contains(".")) rawToken = h.trim();
       if (rawToken != null && !rawToken.isBlank()) {
+        String email = null;
         try {
-          var c=jwt.parse(rawToken);
-          var role=String.valueOf(c.get("role"));
-          var auth=new UsernamePasswordAuthenticationToken(c.getSubject(),null,List.of(new SimpleGrantedAuthority("ROLE_"+role)));
-          org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
-        } catch(Exception ignored) {}
+          email = jwt.parse(rawToken).getSubject();
+        } catch (io.jsonwebtoken.JwtException | IllegalArgumentException ignored) {}
+        if (email != null) {
+          users.findByEmailIgnoreCase(email).filter(user -> user.active).ifPresent(user -> {
+            var authorities = new java.util.ArrayList<SimpleGrantedAuthority>();
+            for (String module : access.modules(user)) {
+              authorities.add(new SimpleGrantedAuthority("MODULE_" + module));
+            }
+            if (access.isSuperAdmin(user)) authorities.add(new SimpleGrantedAuthority("ROLE_SUPER_ADMIN"));
+            var auth = new UsernamePasswordAuthenticationToken(user.email, null, authorities);
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth);
+          });
+        }
       }
     }
     chain.doFilter(req,res);

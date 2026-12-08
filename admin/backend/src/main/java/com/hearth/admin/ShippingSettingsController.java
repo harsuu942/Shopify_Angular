@@ -66,7 +66,7 @@ public class ShippingSettingsController {
   }
 
   @GetMapping("/preview")
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("hasAuthority('MODULE_shippingSettings')")
   public java.util.Map<String, Object> preview(@RequestParam("postcode") String postcode,
       @RequestParam("subtotalMinor") long subtotalMinor,
       @RequestParam(value="weightKg", required=false) java.math.BigDecimal weightKg,
@@ -88,7 +88,7 @@ public class ShippingSettingsController {
   }
 
   @PutMapping
-  @PreAuthorize("hasRole('ADMIN')")
+  @PreAuthorize("hasAuthority('MODULE_shippingSettings')")
   @org.springframework.transaction.annotation.Transactional
   public Rates save(@Valid @RequestBody Rates rates, org.springframework.security.core.Authentication actor,
       jakarta.servlet.http.HttpServletRequest request) {

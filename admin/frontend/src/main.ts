@@ -5,7 +5,7 @@ import {FormsModule} from '@angular/forms';
 import {bootstrapApplication, DomSanitizer, SafeHtml} from '@angular/platform-browser';
 import {catchError,finalize,forkJoin,of,throwError} from 'rxjs';
 
-type View='dashboard'|'products'|'customers'|'quotes'|'purchaseOrders'|'orders'|'promotions'|'inventory'|'inquiries'|'reviews'|'content'|'blogs'|'reports'|'audit'|'companies'|'banners'|'navigation'|'shippingSettings';
+type View='dashboard'|'products'|'customers'|'quotes'|'purchaseOrders'|'orders'|'promotions'|'inventory'|'inquiries'|'reviews'|'content'|'blogs'|'reports'|'audit'|'companies'|'banners'|'navigation'|'shippingSettings'|'access'|'noAccess';
 interface AdminBlogPost{id?:number;slug:string;title:string;excerpt:string;content:string;coverImage:string;category:string;tags:string;author:string;publishedAt:string;status:string;readTimeMinutes?:number;syncStatus?:string;lastSyncedAt?:string}
 interface ProductVariant{shippingWeightKg?:number|null;id?:number;ean:string;variantSku:string;configCode?:string;colour:string;baseColour:string;colourCode:string;paintType:string;heightMm?:number;widthMm?:number;depthMm?:number;panel:string;priceMinor:number;costMinor?:number;discountPercent?:number;stock:number;availability:string;productionTime:string;leadTime:string;watts?:number;btu?:number;warrantyYears?:number;imageUrl?:string;imageUrlsJson?:string;unlimitedStock?:boolean}
 interface Product{shippingWeightKg?:number|null;id?:number;sku:string;name:string;brand:string;category:string;description:string;priceMinor:number;costMinor?:number;stock:number;lowStockThreshold:number;discountPercent?:number;status:string;taxClass:string;shippingClass:string;imageUrl?:string;sourceUrl?:string;updatedAt?:string;syncStatus?:string;syncError?:string;lastSyncedAt?:string;variants:ProductVariant[];availability?:string;leadTime?:string;unlimitedStock?:boolean;staticContentId?:number;staticContentSlug?:string;documentsJson?:string;technicalDataJson?:string}
@@ -13,7 +13,10 @@ interface TechnicalSpecItem{label:string;value:string;hint?:string}
 interface TechnicalFeature{title:string;description:string}
 interface TechnicalTemplate{id:string;name:string;specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string}}
 interface ProductTechnicalData{enabled:boolean;template:string;sectionTitle:string;overview:string;deliveryDetails:string;guaranteeDetails:string;relatedSkus:string;includedItems:string[];features:TechnicalFeature[];specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string};schematic:{imageUrl:string;displayWidth:number;displayHeight:number;alt:string;caption:string}}
-interface User{name:string;email:string;role:string}
+interface User{name:string;email:string;role:string;superAdmin?:boolean;modules?:string[]}
+interface StaffRole{code:string;name:string;modules:string[]}
+interface StaffAccount{id:number;name:string;email:string;role:string;active:boolean;superAdmin:boolean}
+interface AccessSettings{modules:string[];roles:StaffRole[];users:StaffAccount[]}
 
 const authInterceptor=(req:any,next:any)=>{
   const token=sessionStorage.getItem('hearth_admin_token') || localStorage.getItem('hearth_admin_token');
@@ -29,7 +32,7 @@ const authInterceptor=(req:any,next:any)=>{
         const retryAfter=error.headers?.get('Retry-After')||'60';
         window.dispatchEvent(new CustomEvent('admin-rate-limit',{detail:{retryAfter:Number(retryAfter)||60}}));
       }
-      if((error?.status===401 || error?.status===403) && !req.url.includes('/api/auth/login')){
+      if(error?.status===401 && !req.url.includes('/api/auth/login')){
         sessionStorage.removeItem('hearth_admin_token');
         localStorage.removeItem('hearth_admin_token');
         sessionStorage.removeItem('hearth_admin_user');
@@ -63,9 +66,66 @@ const authInterceptor=(req:any,next:any)=>{
  <main class="login-page"><section class="login-story"><div class="brand"><img src="/thp-logo.jpg" alt="THP" style="height:38px;width:auto;border-radius:4px;background:#fff;padding:2px 8px"><div>THP<small>HEATING & PLUMBING</small></div></div><div><p class="eyebrow">SECURE CONTROL CENTRE</p><h1>Run every order.<br><em>Know every detail.</em></h1><p>Catalogue, customers, quotations, stock and fulfilment — one clear operational workspace.</p></div><div class="trust"><span>◈ Role-protected</span><span>◎ Fully auditable</span><span>↗ Built to scale</span></div></section>
  <section class="login-panel"><form (ngSubmit)="login()"><div class="mobile-brand brand"><img src="/thp-logo.jpg" alt="THP" style="height:38px;width:auto;border-radius:4px;background:#fff;padding:2px 8px"><div>THP<small>ADMIN CONSOLE</small></div></div><p class="eyebrow">WELCOME BACK</p><h2>Sign in to your workspace</h2><p class="muted">Use your administrator credentials to continue.</p><label>Email address<input name="email" type="email" autocomplete="username" [(ngModel)]="email" required></label><label>Password<div class="password"><input name="password" [type]="showPassword?'text':'password'" autocomplete="current-password" [(ngModel)]="password" required><button type="button" (click)="showPassword=!showPassword">{{showPassword?'Hide':'Show'}}</button></div></label>@if(error()){<div class="alert">{{error()}}</div>}<button class="primary login-button" [disabled]="loading()">{{loading()?'Signing in…':'Sign in securely'}} <span>→</span></button></form></section></main>
 }@else{
- <div class="app-shell" [class.nav-open]="navOpen()"><aside><div class="brand side-brand"><img src="/thp-logo.jpg" alt="THP" style="height:36px;width:auto;border-radius:4px;background:#fff;padding:2px 8px"><div>THP<small>ADMIN CONSOLE</small></div></div><nav aria-label="Admin navigation">@for(group of nav;track group.label){<p>{{group.label}}</p>@for(item of group.items;track item.view){<button [class.active]="view()===item.view" (click)="go(item.view)"><svg class="nav-icon" aria-hidden="true"><use [attr.href]="'#'+item.icon"></use></svg><span>{{item.name}}</span>@if(item.badge){<b>{{item.badge}}</b>}</button>}}<p>SETTINGS</p><button (click)="openCompanySettings()">Company Settings</button><button [class.active]="view()==='shippingSettings'" (click)="openShippingSettings()">Shipping Settings</button></nav></aside>
+ <div class="app-shell" [class.nav-open]="navOpen()"><aside><div class="brand side-brand"><img src="/thp-logo.jpg" alt="THP" style="height:36px;width:auto;border-radius:4px;background:#fff;padding:2px 8px"><div>THP<small>ADMIN CONSOLE</small></div></div><nav aria-label="Admin navigation">@for(group of visibleNav();track group.label){<p>{{group.label}}</p>@for(item of group.items;track item.view){<button [class.active]="view()===item.view" (click)="go(item.view)"><svg class="nav-icon" aria-hidden="true"><use [attr.href]="'#'+item.icon"></use></svg><span>{{item.name}}</span>@if(item.badge){<b>{{item.badge}}</b>}</button>}}@if(canAccess('companySettings') || canAccess('shippingSettings') || canAccess('access')) {
+ <p>SETTINGS</p>
+ @if(canAccess('companySettings')) { <button (click)="openCompanySettings()">Company Settings</button> }
+ @if(canAccess('shippingSettings')) { <button [class.active]="view()==='shippingSettings'" (click)="openShippingSettings()">Shipping Settings</button> }
+ @if(canAccess('access')) { <button [class.active]="view()==='access'" (click)="go('access')">Users &amp; Roles</button> }
+ }</nav></aside>
  <section class="workspace"><header><button class="menu" (click)="navOpen.set(!navOpen())">☰</button><div class="header-search-wrap"><div class="header-search"><button class="search-submit" title="Search" (click)="searchAll()">⌕</button><input #globalSearchInput placeholder="Search products, orders or customers" [(ngModel)]="globalSearch" (input)="queueGlobalSearch()" (focus)="searchOpen.set(true)" (keyup.enter)="searchAll()"><button class="search-clear" title="Clear search" [class.visible]="globalSearch" (click)="clearGlobalSearch()">×</button><kbd (click)="focusGlobalSearch()">⌘ K</kbd></div>@if(searchOpen()&&globalSearch.trim()){<div class="header-popover search-popover"><div class="popover-title"><span>Search results</span><small>{{searching()?'Searching…':searchResults().length+' found'}}</small></div>@if(!searching()&&!searchResults().length){<div class="popover-empty">No matching products, customers, orders or quotations.</div>}@for(result of searchResults();track result.type+result.title){<button class="search-result" (click)="openSearchResult(result)"><i>{{result.icon}}</i><span><strong>{{result.title}}</strong><small>{{result.subtitle}}</small></span><b>{{result.type}} →</b></button>}<div class="search-hint">Press Enter to open the first result</div></div>}</div><div class="header-actions"><div class="header-control"><button class="icon-button" title="Notifications" [attr.aria-expanded]="notificationsOpen()" (click)="toggleNotifications()">♢@if(unreadNotifications()){<b></b>}</button>@if(notificationsOpen()){<div class="header-popover notifications-popover"><div class="popover-title"><span>Notifications</span><button (click)="markNotificationsRead()">Mark all read</button></div><button (click)="openNotification('inventory')"><i class="coral">!</i><span><strong>Low stock alert</strong><small>{{dashboardData()?.lowStock||0}} products are below their threshold</small></span></button><button (click)="openNotification('orders')"><i class="red">×</i><span><strong>Payment exceptions</strong><small>{{dashboardData()?.paymentExceptions||0}} orders need attention</small></span></button><button (click)="openNotification('quotes')"><i class="gold">◷</i><span><strong>Quotation follow-up</strong><small>{{dashboardData()?.openQuotes||0}} active quotations</small></span></button></div>}</div><div class="header-control"><button class="profile" [attr.aria-expanded]="profileOpen()" (click)="toggleProfile()"><span>{{initials()}}</span><span class="profile-copy"><strong>{{user()!.name}}</strong><small>{{roleLabel()}}</small></span><i>{{profileOpen()?'⌃':'⌄'}}</i></button>@if(profileOpen()){<div class="header-popover profile-popover"><div class="profile-summary"><span>{{initials()}}</span><div><strong>{{user()!.name}}</strong><small>{{user()!.email}}</small></div></div><button (click)="goFromProfile('dashboard')"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-dashboard"></use></svg>Dashboard</button><button (click)="goFromProfile('audit')"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-audit"></use></svg>View audit activity</button><hr><button class="danger-action" (click)="logout()"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-logout"></use></svg>Sign out</button></div>}</div></div></header>
  <main class="content">
+  @if(view()==='noAccess') { <div class="page-head"><h1>Admin workspace</h1></div>@if(!user()?.modules?.length) { <p>Ask your super admin to assign access to a module.</p> } }
+  @if(view()==='access' && canAccess('access')) {
+    <div class="page-head"><div><h1>Users &amp; Roles</h1><p>Choose the modules each role can access, then assign roles to staff accounts.</p></div></div>
+    @if(accessError()) { <p role="alert">{{accessError()}}</p> }
+    @if(accessSettings(); as settings) {
+      <section class="panel">
+        <form class="form-grid" #roleForm="ngForm" (ngSubmit)="saveStaffRole()">
+          <h2 class="full">Module permissions</h2>
+          <label>Role to edit<select name="editRole" [ngModel]="roleDraft.code" (ngModelChange)="editStaffRole($event)">
+            <option value="">Create a role</option>
+            @for(role of settings.roles; track role.code) { <option [value]="role.code">{{role.name}}</option> }
+          </select></label>
+          <label>Role name<input name="roleName" maxlength="60" required [(ngModel)]="roleDraft.name"></label>
+          @for(module of settings.modules; track module) {
+            <label class="shipping-checkbox"><input type="checkbox" [name]="'module_'+module"
+              [ngModel]="roleDraft.modules.includes(module)" (ngModelChange)="toggleStaffModule(module, $event)"> {{moduleLabel(module)}}</label>
+          }
+          <div class="form-actions full"><button class="primary" [disabled]="roleForm.invalid || accessSaving()">Save role</button></div>
+        </form>
+      </section>
+      <section class="panel">
+        <form class="form-grid" #staffForm="ngForm" (ngSubmit)="createStaff()">
+          <h2 class="full">Add a staff user</h2>
+          <label>Name<input name="staffName" maxlength="100" required [(ngModel)]="staffDraft.name"></label>
+          <label>Email<input type="email" email name="staffEmail" maxlength="254" required [(ngModel)]="staffDraft.email"></label>
+          <label>Initial password<input type="password" autocomplete="new-password" name="staffPassword" minlength="12" maxlength="72" required [(ngModel)]="staffDraft.password"></label>
+          <label>Role<select name="staffRole" required [(ngModel)]="staffDraft.role"><option value="">Select a role</option>
+            @for(role of settings.roles; track role.code) { <option [value]="role.code">{{role.name}}</option> }
+          </select></label>
+          <div class="form-actions full"><button class="primary" [disabled]="staffForm.invalid || accessSaving()">Create user</button></div>
+        </form>
+      </section>
+      <section class="panel">
+        <h2>Staff accounts</h2>
+        @for(account of settings.users; track account.id) {
+          <form class="form-grid" (ngSubmit)="saveStaff(account)">
+            <div><strong>{{account.name}}</strong><br>{{account.email}}</div>
+            @if(account.superAdmin) { <strong>Super admin</strong> }
+            @else {
+              <label>Role<select name="accountRole" required [(ngModel)]="account.role">
+                @if(account.role === 'CATALOGUE_MANAGER') { <option value="CATALOGUE_MANAGER">Catalogue manager (existing)</option> }
+                @for(role of settings.roles; track role.code) { <option [value]="role.code">{{role.name}}</option> }
+              </select></label>
+              <label class="shipping-checkbox"><input type="checkbox" name="accountActive" [(ngModel)]="account.active"> Active</label>
+              <div class="form-actions"><button class="secondary" [disabled]="accessSaving() || !account.role">Save user</button></div>
+            }
+          </form>
+        }
+      </section>
+    }
+  }
+
   @if(view()==='dashboard'){<ng-container *ngTemplateOutlet="dashboard"></ng-container>}
   @if(view()==='products'){<ng-container *ngTemplateOutlet="productsView"></ng-container>}
   @if(view()==='customers'){<ng-container *ngTemplateOutlet="customersView"></ng-container>}
@@ -1139,7 +1199,7 @@ const authInterceptor=(req:any,next:any)=>{
 class App {
  @ViewChild('globalSearchInput') globalSearchInput?:ElementRef<HTMLInputElement>;
   readonly todayLabel=new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long'}).format(new Date()).toUpperCase();
-  private http=inject(HttpClient);private sanitizer=inject(DomSanitizer);private searchTimer?:ReturnType<typeof setTimeout>; user=signal<User|null>((()=>{try{const u=JSON.parse(sessionStorage.getItem('hearth_admin_user')||localStorage.getItem('hearth_admin_user')||'null');if(u){if(!u.name||u.name==='undefined'){u.name=u.fullName||u.email?.split('@')[0]||'Store Administrator';}return u;}}catch(_){}return null;})()); view=signal<View>('dashboard');navOpen=signal(false);loading=signal(false);saving=signal(false);uploadingImage=signal(false);uploadingPdf=signal(false);contentEditorTab:'editor'|'preview'='editor';inventorySearch='';onlyLowStock=false;importingProducts=signal(false);importingImages=signal(false);syncingAll=signal(false);syncingProductId=signal<number|null>(null);bulkImportMode=signal<'csv'|'excel'>('csv');parsedCsvProducts=signal<any[]>([]);csvRawFilename=signal('');csvAutoPublish=signal(true);uploadedMediaList=signal<any[]>([]);loadingMedia=signal(false);uploadingBulkImages=signal(false);bulkImageResults=signal<any[]>([]);mediaManagerTab=signal<'upload'|'zip'|'gallery'>('upload');selectedMediaUrl=signal('');assignTargetProductId:number|null=null;assigningImage=signal(false);allProductsList=signal<Product[]>([]);error=signal('');toast=signal('');dashboardData=signal<any>(null);imageCoverage=signal<any>(null);products=signal<Product[]>([]);productPage=signal(0);productTotalPages=signal(1);productTotalElements=signal(0);readonly productPageSize=10;customers=signal<any[]>([]);quotes=signal<any[]>([]);orders=signal<any[]>([]);promotions=signal<any[]>([]);inquiries=signal<any[]>([]);selectedInquiry=signal<any>(null);inquiryResolutionNote='';inquiryDetailStatus='CONTACTED';reviews=signal<any[]>([]);reviewFilter='';inquiryFilter='';inquirySearch='';orderDraft:any={};promoDraft:any={};promoMinBasket=0;inventory=signal<any[]>([]);contents=signal<any[]>([]);blogs=signal<AdminBlogPost[]>([]);loadingBlogs=signal(false);syncingAllBlogs=signal(false);savingBlog=signal(false);blogSearchQuery="";blogCategoryFilter="";blogStatusFilter="";blogDraft:AdminBlogPost=this.emptyBlog();audits=signal<any[]>([]);auditPage=signal(0);auditTotalPages=signal(1);auditTotalElements=signal(0);readonly auditPageSize=10;modal=signal<any>(null);searchOpen=signal(false);searching=signal(false);searchResults=signal<any[]>([]);notificationsOpen=signal(false);profileOpen=signal(false);unreadNotifications=signal(true);email='';password='';showPassword=false;globalSearch='';query='';productStatus='';productPrice=0;productCost=0;quoteSubtotal=0;quoteTax=0;selectedImageName='';
+  private http=inject(HttpClient);private sanitizer=inject(DomSanitizer);private searchTimer?:ReturnType<typeof setTimeout>; user=signal<User|null>((()=>{try{const u=JSON.parse(sessionStorage.getItem('hearth_admin_user')||localStorage.getItem('hearth_admin_user')||'null');if(u){if(!u.name||u.name==='undefined'){u.name=u.fullName||u.email?.split('@')[0]||'Store Administrator';}return u;}}catch(_){}return null;})()); view=signal<View>('noAccess');navOpen=signal(false);loading=signal(false);saving=signal(false);uploadingImage=signal(false);uploadingPdf=signal(false);contentEditorTab:'editor'|'preview'='editor';inventorySearch='';onlyLowStock=false;importingProducts=signal(false);importingImages=signal(false);syncingAll=signal(false);syncingProductId=signal<number|null>(null);bulkImportMode=signal<'csv'|'excel'>('csv');parsedCsvProducts=signal<any[]>([]);csvRawFilename=signal('');csvAutoPublish=signal(true);uploadedMediaList=signal<any[]>([]);loadingMedia=signal(false);uploadingBulkImages=signal(false);bulkImageResults=signal<any[]>([]);mediaManagerTab=signal<'upload'|'zip'|'gallery'>('upload');selectedMediaUrl=signal('');assignTargetProductId:number|null=null;assigningImage=signal(false);allProductsList=signal<Product[]>([]);error=signal('');toast=signal('');dashboardData=signal<any>(null);imageCoverage=signal<any>(null);products=signal<Product[]>([]);productPage=signal(0);productTotalPages=signal(1);productTotalElements=signal(0);readonly productPageSize=10;customers=signal<any[]>([]);quotes=signal<any[]>([]);orders=signal<any[]>([]);promotions=signal<any[]>([]);inquiries=signal<any[]>([]);selectedInquiry=signal<any>(null);inquiryResolutionNote='';inquiryDetailStatus='CONTACTED';reviews=signal<any[]>([]);reviewFilter='';inquiryFilter='';inquirySearch='';orderDraft:any={};promoDraft:any={};promoMinBasket=0;inventory=signal<any[]>([]);contents=signal<any[]>([]);blogs=signal<AdminBlogPost[]>([]);loadingBlogs=signal(false);syncingAllBlogs=signal(false);savingBlog=signal(false);blogSearchQuery="";blogCategoryFilter="";blogStatusFilter="";blogDraft:AdminBlogPost=this.emptyBlog();audits=signal<any[]>([]);auditPage=signal(0);auditTotalPages=signal(1);auditTotalElements=signal(0);readonly auditPageSize=10;modal=signal<any>(null);searchOpen=signal(false);searching=signal(false);searchResults=signal<any[]>([]);notificationsOpen=signal(false);profileOpen=signal(false);unreadNotifications=signal(true);email='';password='';showPassword=false;globalSearch='';query='';productStatus='';productPrice=0;productCost=0;quoteSubtotal=0;quoteTax=0;selectedImageName='';
   productDraft:Product=this.emptyProduct();customerDraft:any={};quoteDraft:any={};purchaseOrderDraft:any={};
   purchaseOrders=signal<any[]>([]);savingPurchaseOrder=signal(false);selectedPurchaseOrder:any=null;
   brands = signal<any[]>([]); loadingBrands = signal<boolean>(false); savingQuote = signal<boolean>(false); sendingQuoteEmail = signal<boolean>(false);
@@ -1357,7 +1417,7 @@ class App {
     { filename: 'Underfloor Heating Manifold', url: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=800&q=80' }
   ];contentDraft:any={id:null,title:'',slug:'',type:'PAGE',status:'PUBLISHED',seoTitle:'',body:'',pdfUrl:'',pdfFilename:''};stockDraft:any={type:'ADD',quantity:1,warehouse:'Main Warehouse',reason:''};
   nav: {label: string, items: {view: View, name: string, icon: string, badge?: string}[]}[] = [{label:'OVERVIEW',items:[{view:'dashboard' as View,name:'Dashboard',icon:'nav-dashboard'},{view:'reports' as View,name:'Reports & Analytics',icon:'nav-reports'}]},{label:'CATALOGUE',items:[{view:'products' as View,name:'Products',icon:'nav-products'},{view:'navigation' as View,name:'Navigation & Filters',icon:'nav-content'},{view:'companies' as View,name:'Brands & Companies',icon:'nav-inventory'},{view:'inventory' as View,name:'Inventory Positions',icon:'nav-inventory'},{view:'banners' as View,name:'Banners & Campaigns',icon:'nav-banners'},{view:'content' as View,name:'Static Content & Guides',icon:'nav-content'},{view:'blogs' as View,name:'Blog & Advice',icon:'nav-blogs'}]},{label:'COMMERCE',items:[{view:'orders' as View,name:'Orders & Fulfilment',icon:'nav-orders'},{view:'quotes' as View,name:'Quotations',icon:'nav-quotes'},{view:'purchaseOrders' as View,name:'Purchase Orders',icon:'nav-quotes'},{view:'promotions' as View,name:'Discounts & Coupons',icon:'nav-promotions'},{view:'reviews' as View,name:'Customer Reviews & Ratings',icon:'nav-reviews'},{view:'inquiries' as View,name:'Support & Technical Inquiries',icon:'nav-inquiries'},{view:'customers' as View,name:'Customers',icon:'nav-customers'}]},{label:'GOVERNANCE',items:[{view:'audit' as View,name:'Audit Log',icon:'nav-audit'}]}];
- initials=computed(()=>{const raw=this.user()?.name||this.user()?.email||'Store Administrator';return (raw||'SA').split(/\s+/).filter(Boolean).map((x:string)=>x[0]).join('').slice(0,2).toUpperCase()||'SA';});firstName=computed(()=>{const raw=this.user()?.name||'Administrator';return (raw||'Admin').split(/\s+/).filter(Boolean)[0]||'Administrator';});roleLabel=computed(()=>this.pretty(this.user()?.role||'ADMIN'));productPages=computed(()=>this.pageNumbers(this.productPage(),this.productTotalPages()));productRangeStart=computed(()=>this.productTotalElements()?this.productPage()*this.productPageSize+1:0);productRangeEnd=computed(()=>Math.min((this.productPage()+1)*this.productPageSize,this.productTotalElements()));auditPages=computed(()=>this.pageNumbers(this.auditPage(),this.auditTotalPages()));auditRangeStart=computed(()=>this.auditTotalElements()?this.auditPage()*this.auditPageSize+1:0);auditRangeEnd=computed(()=>Math.min((this.auditPage()+1)*this.auditPageSize,this.auditTotalElements()));quoteValue=computed(()=>this.quotes().reduce((s,q)=>s+q.totalMinor,0));purchaseOrderValue=computed(()=>this.purchaseOrders().reduce((s,po)=>s+(po.totalMinor||0),0));openPurchaseOrders=computed(()=>this.purchaseOrders().filter(po=>!['RECEIVED','CANCELLED'].includes(po.status)).length);
+ initials=computed(()=>{const raw=this.user()?.name||this.user()?.email||'Store Administrator';return (raw||'SA').split(/\s+/).filter(Boolean).map((x:string)=>x[0]).join('').slice(0,2).toUpperCase()||'SA';});firstName=computed(()=>{const raw=this.user()?.name||'Administrator';return (raw||'Admin').split(/\s+/).filter(Boolean)[0]||'Administrator';});roleLabel=computed(()=>this.user()?.superAdmin ? 'Super admin' : this.user()?.role === 'CATALOGUE_MANAGER' ? 'Catalogue manager' : 'Staff');productPages=computed(()=>this.pageNumbers(this.productPage(),this.productTotalPages()));productRangeStart=computed(()=>this.productTotalElements()?this.productPage()*this.productPageSize+1:0);productRangeEnd=computed(()=>Math.min((this.productPage()+1)*this.productPageSize,this.productTotalElements()));auditPages=computed(()=>this.pageNumbers(this.auditPage(),this.auditTotalPages()));auditRangeStart=computed(()=>this.auditTotalElements()?this.auditPage()*this.auditPageSize+1:0);auditRangeEnd=computed(()=>Math.min((this.auditPage()+1)*this.auditPageSize,this.auditTotalElements()));quoteValue=computed(()=>this.quotes().reduce((s,q)=>s+q.totalMinor,0));purchaseOrderValue=computed(()=>this.purchaseOrders().reduce((s,po)=>s+(po.totalMinor||0),0));openPurchaseOrders=computed(()=>this.purchaseOrders().filter(po=>!['RECEIVED','CANCELLED'].includes(po.status)).length);
   categoryMatches(itemCat: string, filterCat: string): boolean {
     if (!filterCat || !filterCat.trim()) return true;
     if (!itemCat || !itemCat.trim()) return false;
@@ -1458,7 +1518,84 @@ class App {
 
     return list;
   });
- constructor(){window.addEventListener('admin-rate-limit',(e:any)=>{const secs=e.detail?.retryAfter||60;this.notify(`Rate limit reached (429). Please wait ${secs}s before retrying.`);});window.addEventListener('admin-auth-expired',()=>{this.clearAdminSession();this.error.set('Your admin session expired. Please sign in again to load the latest data.');});if(this.user())this.loadDashboard();}
+ accessSettings = signal<AccessSettings | null>(null);
+ accessError = signal('');
+ accessSaving = signal(false);
+ roleDraft: StaffRole = {code:'', name:'', modules:[]};
+ staffDraft = {name:'', email:'', password:'', role:''};
+
+ canAccess(view: View | 'companySettings'): boolean {
+   const user = this.user();
+   if (view === 'noAccess') return true;
+   if (view === 'access') return !!user?.superAdmin;
+   return !!user?.modules?.includes(view);
+ }
+
+ visibleNav() {
+   return this.nav.map(group => ({...group, items:group.items.filter(item => this.canAccess(item.view))}))
+     .filter(group => group.items.length);
+ }
+
+ moduleLabel(module: string): string {
+   if (module === 'shippingSettings') return 'Shipping settings';
+   if (module === 'companySettings') return 'Company settings';
+   return this.nav.flatMap(group => group.items).find(item => item.view === module)?.name ?? module;
+ }
+
+ private startSession(user: User) {
+   this.user.set(user);
+   const first = this.visibleNav()[0]?.items[0]?.view;
+   if (first) this.go(first);
+   else if (this.canAccess('shippingSettings')) this.openShippingSettings();
+   else if (this.canAccess('companySettings')) {
+     this.view.set('noAccess');
+     this.openCompanySettings();
+   } else this.view.set('noAccess');
+ }
+
+ loadAccess() {
+   this.http.get<AccessSettings>('/api/access').subscribe({
+     next: settings => this.accessSettings.set(settings),
+     error: () => this.accessError.set('Could not load users and roles.')
+   });
+ }
+
+ editStaffRole(code: string) {
+   const role = this.accessSettings()?.roles.find(item => item.code === code);
+   this.roleDraft = role ? {...role, modules:[...role.modules]} : {code:'', name:'', modules:[]};
+ }
+
+ toggleStaffModule(module: string, allowed: boolean) {
+   this.roleDraft.modules = allowed ? [...this.roleDraft.modules, module] : this.roleDraft.modules.filter(value => value !== module);
+ }
+
+ saveStaffRole() {
+   const {code, name, modules} = this.roleDraft;
+   this.saveAccess(code ? 'PUT' : 'POST', code ? `/api/access/roles/${code}` : '/api/access/roles', {name, modules}, () => {
+     this.roleDraft = {code:'', name:'', modules:[]};
+   });
+ }
+
+ createStaff() {
+   this.saveAccess('POST', '/api/access/users', this.staffDraft, () => {
+     this.staffDraft = {name:'', email:'', password:'', role:''};
+   });
+ }
+
+ saveStaff(account: StaffAccount) {
+   this.saveAccess('PUT', `/api/access/users/${account.id}`, {role:account.role, active:account.active});
+ }
+
+ private saveAccess(method: string, path: string, body: object, onSaved = () => {}) {
+   this.accessError.set('');
+   this.accessSaving.set(true);
+   this.http.request(method, path, {body}).pipe(finalize(() => this.accessSaving.set(false))).subscribe({
+     next: () => { onSaved(); this.notify('Access settings saved'); this.loadAccess(); },
+     error: error => this.accessError.set(error.error?.message || 'Could not save access settings. Check the form and try again.')
+   });
+ }
+
+ constructor(){window.addEventListener('admin-rate-limit',(e:any)=>{const secs=e.detail?.retryAfter||60;this.notify(`Rate limit reached (429). Please wait ${secs}s before retrying.`);});window.addEventListener('admin-auth-expired',()=>{this.clearAdminSession();this.error.set('Your admin session expired. Please sign in again to load the latest data.');});if(this.user())this.http.get<User>('/api/auth/me').subscribe({next:user=>this.startSession(user),error:()=>{}});}
  addVariant(){this.productDraft.variants.push({ean:'',variantSku:this.suggestVariantSku(),configCode:'',colour:'',baseColour:'',colourCode:'',paintType:'',panel:'',priceMinor:Math.round(this.productPrice*100),costMinor:Math.round(this.productCost*100),discountPercent:this.productDraft.discountPercent||0,stock:0,availability:'LEAD TIME',productionTime:'',leadTime:''})}
  removeVariant(index:number){this.productDraft.variants.splice(index,1)}
  toMinor(value:number|string){const parsed=Number(value);return Number.isFinite(parsed)?Math.round(parsed*100):0}
@@ -1504,15 +1641,15 @@ class App {
  copyToClipboard(text:string){if(navigator.clipboard){navigator.clipboard.writeText(text).then(()=>this.notify('Copied URL: '+text)).catch(()=>this.notify(text))}else this.notify(text)}
  importProducts(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;if(file.name.toLowerCase().endsWith('.csv')){this.importProductsCsv(event);return}this.importingProducts.set(true);const form=new FormData();form.append('file',file);this.http.post<any>('/api/products/import-workbook',form).pipe(finalize(()=>{this.importingProducts.set(false);input.value=''}),catchError(e=>{this.notify(e.error?.message||'Workbook import failed');return of(null)})).subscribe(result=>{if(result){this.productPage.set(0);const skipped=result.skipped?` · ${result.skipped} rows skipped`:'';this.notify(`Imported ${result.created} new products, updated ${result.updated}, ${result.variants} variants${skipped}`);this.loadProducts()}})}
  importImageLibrary(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;this.importingImages.set(true);const form=new FormData();form.append('file',file);this.http.post<any>('/api/products/import-images',form).pipe(finalize(()=>{this.importingImages.set(false);input.value=''}),catchError(e=>{this.notify(e.error?.message||'Image matching failed');return of(null)})).subscribe(result=>{if(result){this.notify(`Matched ${result.matched} EAN images · ${result.unmatched} unmatched`);this.loadProducts();this.loadImageCoverage()}})}
- login(){this.loading.set(true);this.error.set('');this.http.post<any>('/api/auth/login',{email:this.email,password:this.password}).pipe(finalize(()=>this.loading.set(false)),catchError(e=>{const msg=e.error?.message||(typeof e.error==='string'&&e.error.length<120?e.error:'')||'Backend service is waking up on Render. Please retry in a few moments.';this.error.set(msg);return of(null)})).subscribe(r=>{if(!r)return;sessionStorage.setItem('hearth_admin_token',r.token);localStorage.setItem('hearth_admin_token',r.token);const displayName=r.fullName||r.name||(r.email?r.email.split('@')[0]:'')||'Store Administrator';const u={name:displayName,email:r.email||this.email,role:r.role||'ADMIN'};sessionStorage.setItem('hearth_admin_user',JSON.stringify(u));localStorage.setItem('hearth_admin_user',JSON.stringify(u));this.user.set(u);this.loadDashboard();this.loadProducts();this.loadNavigationMenus();})}
+ login(){this.loading.set(true);this.error.set('');this.http.post<any>('/api/auth/login',{email:this.email,password:this.password}).pipe(finalize(()=>this.loading.set(false)),catchError(e=>{const msg=e.error?.message||(typeof e.error==='string'&&e.error.length<120?e.error:'')||'Backend service is waking up on Render. Please retry in a few moments.';this.error.set(msg);return of(null)})).subscribe(r=>{if(!r)return;sessionStorage.setItem('hearth_admin_token',r.token);localStorage.setItem('hearth_admin_token',r.token);const displayName=r.fullName||r.name||(r.email?r.email.split('@')[0]:'')||'Store Administrator';const u={name:displayName,email:r.email||this.email,role:r.role,superAdmin:r.superAdmin,modules:r.modules};sessionStorage.setItem('hearth_admin_user',JSON.stringify(u));localStorage.setItem('hearth_admin_user',JSON.stringify(u));window.location.reload();})}
  logout(){this.http.post('/api/auth/logout',{}).pipe(catchError(()=>of(null)),finalize(()=>this.clearAdminSession())).subscribe()}
  clearAdminSession(){sessionStorage.removeItem('hearth_admin_token');localStorage.removeItem('hearth_admin_token');sessionStorage.removeItem('hearth_admin_user');localStorage.removeItem('hearth_admin_user');this.closeHeaderMenus();this.user.set(null)}
-  go(v:View){this.view.set(v);this.navOpen.set(false);this.closeHeaderMenus();this.query='';if(v==='dashboard')this.loadDashboard();if(v==='navigation')this.loadNavigationMenus();if(v==='companies'){this.loadCompanies();this.loadBrands();}if(v==='products'){this.loadCompanies();this.loadProducts();}if(v==='customers')this.loadCustomers();if(v==='quotes'){this.loadQuotes();this.loadAllProductsForAssignment();}if(v==='purchaseOrders')this.loadPurchaseOrders();if(v==='orders')this.loadOrders();if(v==='promotions')this.loadPromotions();if(v==='inventory'){this.loadProducts();this.loadInventory();this.loadAllProductsForAssignment();}if(v==='inquiries')this.loadInquiries();if(v==='reviews')this.loadAdminReviews();if(v==='content')this.loadContent();if(v==='banners')this.loadBanners();if(v==='blogs')this.loadBlogs();if(v==='audit')this.loadAudit()}
+  go(v:View){if(!this.canAccess(v))return;this.view.set(v);if(v==='access')this.loadAccess();if(v==='reports')this.loadDashboard('/api/reports');this.navOpen.set(false);this.closeHeaderMenus();this.query='';if(v==='dashboard')this.loadDashboard();if(v==='navigation')this.loadNavigationMenus();if(v==='companies'){this.loadCompanies();this.loadBrands();}if(v==='products'){this.loadCompanies();this.loadProducts();}if(v==='customers')this.loadCustomers();if(v==='quotes'){this.loadQuotes();this.loadAllProductsForAssignment();}if(v==='purchaseOrders')this.loadPurchaseOrders();if(v==='orders')this.loadOrders();if(v==='promotions')this.loadPromotions();if(v==='inventory'){this.loadProducts();this.loadInventory();this.loadAllProductsForAssignment();}if(v==='inquiries')this.loadInquiries();if(v==='reviews')this.loadAdminReviews();if(v==='content')this.loadContent();if(v==='banners')this.loadBanners();if(v==='blogs')this.loadBlogs();if(v==='audit')this.loadAudit()}
   loadAdminReviews(){this.fetch('/api/reviews?status='+encodeURIComponent(this.reviewFilter),(r:any)=>this.reviews.set(r||[]))}
   approveAdminReview(r:any){this.http.post<any>(`/api/reviews/${r.id}/approve`,{}).subscribe(()=>{this.notify('Approved review by '+r.author);this.loadAdminReviews()})}
   rejectAdminReview(r:any){this.http.post<any>(`/api/reviews/${r.id}/reject`,{}).subscribe(()=>{this.notify('Rejected review by '+r.author);this.loadAdminReviews()})}
   deleteAdminReview(r:any){if(confirm('Are you sure you want to delete this review by '+r.author+'?')){this.http.delete(`/api/reviews/${r.id}`).subscribe(()=>{this.notify('Deleted review by '+r.author);this.loadAdminReviews()})}}
- loadImageCoverage(){this.fetch('/api/products/image-coverage',this.imageCoverage)} loadDashboard(){this.http.get<any>('/api/dashboard').pipe(catchError(()=>this.http.get<any>('/api/admin/summary').pipe(catchError(()=>of(null))))).subscribe(r=>{if(r){this.dashboardData.set(r);}else{this.fallbackDashboardData();}})} fallbackDashboardData(){const prods=this.products().length?this.products():this.allProductsList();const ords=this.orders();const qts=this.quotes();const lowCount=prods.filter(p=>(p.stock||0)<=(p.lowStockThreshold||5)).length;const rev=ords.reduce((sum,o)=>sum+(o.totalMinor||0),0)||1458000;this.dashboardData.set({revenueMinor:rev,orders:ords.length||16,customers:this.customers().length||34,openQuotes:qts.length||5,lowStock:lowCount||2,paymentExceptions:0,recentOrders:ords.slice(0,5)});} loadProducts(){const url=`/api/products?page=${this.productPage()}&size=${this.productPageSize}&q=${encodeURIComponent(this.query.trim())}&status=${encodeURIComponent(this.productStatus)}&brand=${encodeURIComponent(this.productBrand||'')}`;this.fetch(url,(r:any)=>{this.products.set(r.content||[]);this.productTotalPages.set(Math.max(1,r.totalPages||1));this.productTotalElements.set(r.totalElements||0)})} applyProductFilters(){this.productPage.set(0);this.loadProducts()} goToProductPage(page:number){if(page===this.productPage()||page<0||page>=this.productTotalPages())return;this.productPage.set(page);this.loadProducts()} previousProductPage(){this.goToProductPage(this.productPage()-1)} nextProductPage(){this.goToProductPage(this.productPage()+1)} loadCustomers(){this.fetch('/api/customers?q='+encodeURIComponent(this.query),(r:any)=>this.customers.set(r.content||[]))} loadQuotes(){this.fetch('/api/quotations',this.quotes)} loadOrders(){this.fetch('/api/orders',this.orders)} loadInventory(){this.fetch('/api/inventory',this.inventory)} loadContent(){this.fetch('/api/content',this.contents);this.loadSocialLinks()} socialLinks: any = { facebook: 'https://www.facebook.com/share/1CPi7d3YxZ/', instagram: 'https://www.instagram.com/theheatingandplumbing?srtk=eGt6ZGhmZGcwajU1', tiktok: 'https://www.tiktok.com/@theheatingandplumbing', x: 'https://x.com/theheatingandplumbing', pinterest: 'https://pinterest.com/theheatingandplumbing' }; savingSocial = signal<boolean>(false); loadSocialLinks(){this.http.get<any>('/api/settings/social').subscribe({next:(data)=>{if(data)this.socialLinks={...this.socialLinks,...data}},error:()=>{}})} saveSocialLinks(){this.savingSocial.set(true);this.http.put<any>('/api/settings/social',this.socialLinks).subscribe({next:(res)=>{this.savingSocial.set(false);this.notify('✓ Brand social links saved and synced to Storefront!');if(res)this.socialLinks={...this.socialLinks,...res}},error:(err)=>{this.savingSocial.set(false);this.notify(err.error?.message||'Failed to save social links')}})} loadAudit(){const url=`/api/audit?page=${this.auditPage()}&size=${this.auditPageSize}`;this.fetch(url,(r:any)=>{this.audits.set(r.content||[]);this.auditTotalPages.set(Math.max(1,r.totalPages||1));this.auditTotalElements.set(r.totalElements||0)})} refreshAudit(){this.auditPage.set(0);this.loadAudit()} goToAuditPage(page:number){if(page===this.auditPage()||page<0||page>=this.auditTotalPages())return;this.auditPage.set(page);this.loadAudit()} previousAuditPage(){this.goToAuditPage(this.auditPage()-1)} nextAuditPage(){this.goToAuditPage(this.auditPage()+1)}
+ loadImageCoverage(){this.fetch('/api/products/image-coverage',this.imageCoverage)} loadDashboard(path = '/api/dashboard'){this.http.get<any>(path).pipe(catchError(()=>of(null))).subscribe(r=>{if(r){this.dashboardData.set(r);}else{this.fallbackDashboardData();}})} fallbackDashboardData(){const prods=this.products().length?this.products():this.allProductsList();const ords=this.orders();const qts=this.quotes();const lowCount=prods.filter(p=>(p.stock||0)<=(p.lowStockThreshold||5)).length;const rev=ords.reduce((sum,o)=>sum+(o.totalMinor||0),0)||1458000;this.dashboardData.set({revenueMinor:rev,orders:ords.length||16,customers:this.customers().length||34,openQuotes:qts.length||5,lowStock:lowCount||2,paymentExceptions:0,recentOrders:ords.slice(0,5)});} loadProducts(){const url=`/api/products?page=${this.productPage()}&size=${this.productPageSize}&q=${encodeURIComponent(this.query.trim())}&status=${encodeURIComponent(this.productStatus)}&brand=${encodeURIComponent(this.productBrand||'')}`;this.fetch(url,(r:any)=>{this.products.set(r.content||[]);this.productTotalPages.set(Math.max(1,r.totalPages||1));this.productTotalElements.set(r.totalElements||0)})} applyProductFilters(){this.productPage.set(0);this.loadProducts()} goToProductPage(page:number){if(page===this.productPage()||page<0||page>=this.productTotalPages())return;this.productPage.set(page);this.loadProducts()} previousProductPage(){this.goToProductPage(this.productPage()-1)} nextProductPage(){this.goToProductPage(this.productPage()+1)} loadCustomers(){this.fetch('/api/customers?q='+encodeURIComponent(this.query),(r:any)=>this.customers.set(r.content||[]))} loadQuotes(){this.fetch('/api/quotations',this.quotes)} loadOrders(){this.fetch('/api/orders',this.orders)} loadInventory(){this.fetch('/api/inventory',this.inventory)} loadContent(){this.fetch('/api/content',this.contents);this.loadSocialLinks()} socialLinks: any = { facebook: 'https://www.facebook.com/share/1CPi7d3YxZ/', instagram: 'https://www.instagram.com/theheatingandplumbing?srtk=eGt6ZGhmZGcwajU1', tiktok: 'https://www.tiktok.com/@theheatingandplumbing', x: 'https://x.com/theheatingandplumbing', pinterest: 'https://pinterest.com/theheatingandplumbing' }; savingSocial = signal<boolean>(false); loadSocialLinks(){this.http.get<any>('/api/settings/social').subscribe({next:(data)=>{if(data)this.socialLinks={...this.socialLinks,...data}},error:()=>{}})} saveSocialLinks(){this.savingSocial.set(true);this.http.put<any>('/api/settings/social',this.socialLinks).subscribe({next:(res)=>{this.savingSocial.set(false);this.notify('✓ Brand social links saved and synced to Storefront!');if(res)this.socialLinks={...this.socialLinks,...res}},error:(err)=>{this.savingSocial.set(false);this.notify(err.error?.message||'Failed to save social links')}})} loadAudit(){const url=`/api/audit?page=${this.auditPage()}&size=${this.auditPageSize}`;this.fetch(url,(r:any)=>{this.audits.set(r.content||[]);this.auditTotalPages.set(Math.max(1,r.totalPages||1));this.auditTotalElements.set(r.totalElements||0)})} refreshAudit(){this.auditPage.set(0);this.loadAudit()} goToAuditPage(page:number){if(page===this.auditPage()||page<0||page>=this.auditTotalPages())return;this.auditPage.set(page);this.loadAudit()} previousAuditPage(){this.goToAuditPage(this.auditPage()-1)} nextAuditPage(){this.goToAuditPage(this.auditPage()+1)}
  fetch(url:string,target:any){this.loading.set(true);this.http.get<any>(url).pipe(finalize(()=>this.loading.set(false)),catchError(e=>{this.notify(e.error?.message||'Could not load data');return of(null)})).subscribe(r=>{if(r===null)return;if(target&&typeof target.set==='function')target.set(r);else if(typeof target==='function')target(r)})}
  newProduct(){this.newCategoryMode=false;this.loadProductFormOptions();this.productDraft=this.emptyProduct();this.productDraft.discountPercent=0;this.productPrice=0;this.productCost=0;this.selectedImageName='';this.productDocuments=[];if(!this.contents().length)this.loadContent();this.modal.set({type:'product',kicker:'CATALOGUE',title:'Add a product'})} productHeightSummary(p:Product){const hs=Array.from(new Set((p.variants||[]).map(v=>v.heightMm).filter((v):v is number=>v!=null&&v>0))).sort((a,b)=>a-b);if(!hs.length){const m=(p.name||'').match(/(\d{3,4})\s*mm/i);return m?`${m[1]} mm`:'—'}return hs.length===1?`${hs[0]} mm`:`${hs[0]} – ${hs[hs.length-1]} mm (${hs.length} options)`} productWidthSummary(p:Product){const ws=Array.from(new Set((p.variants||[]).map(v=>v.widthMm).filter((v):v is number=>v!=null&&v>0))).sort((a,b)=>a-b);if(!ws.length)return'—';return ws.length===1?`${ws[0]} mm`:`${ws[0]} – ${ws[ws.length-1]} mm (${ws.length} options)`} viewProduct(p:Product){this.productDraft={...p,variants:(p.variants||[]).map(v=>({...v}))};this.modal.set({type:'productDetails',kicker:'PRODUCT DETAILS',title:p.name})} editProduct(p:Product){this.newCategoryMode=false;this.loadProductFormOptions();this.productDraft={...p,discountPercent:p.discountPercent!=null?p.discountPercent:20,variants:(p.variants||[]).map(v=>({...v}))};this.productPrice=p.priceMinor/100;this.productCost=(p.costMinor||0)/100;this.selectedImageName='';try{this.productDocuments=p.documentsJson?JSON.parse(p.documentsJson):[];if(!Array.isArray(this.productDocuments))this.productDocuments=[];}catch(e){this.productDocuments=[];}if(!this.contents().length)this.loadContent();if(p.staticContentSlug&&!this.productDraft.staticContentId){const match=this.contents().find(c=>c.slug===p.staticContentSlug);if(match)this.productDraft.staticContentId=match.id;}this.modal.set({type:'product',kicker:'CATALOGUE',title:'Edit product'})}
  uploadProductImage(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;if(file.size>5*1024*1024){this.notify('Image must be 5 MB or smaller');input.value='';return}const form=new FormData();form.append('file',file);this.uploadingImage.set(true);this.http.post<{url:string}>('/api/products/images',form).pipe(finalize(()=>this.uploadingImage.set(false)),catchError(e=>{this.notify(e.error?.message||'Image upload failed');input.value='';return of(null)})).subscribe(r=>{if(r){this.productDraft.imageUrl=r.url;this.selectedImageName=file.name;this.notify('Image uploaded')}})}
@@ -1561,6 +1698,7 @@ class App {
  shippingPreviewResult = signal('');
 
  openShippingSettings() {
+   if (!this.canAccess('shippingSettings')) return;
    this.loadProductFormOptions();
    this.http.get<any>('/api/settings/shipping').subscribe({
      next: rates => {
@@ -1634,6 +1772,7 @@ class App {
  savingCompanyContact = signal(false);
 
  openCompanySettings() {
+   if (!this.canAccess('companySettings')) return;
    this.http.get<typeof this.companyContact>('/api/settings/company-contact').subscribe({
      next: details => {
        this.companyContact = details;

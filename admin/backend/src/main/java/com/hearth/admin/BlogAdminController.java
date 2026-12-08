@@ -28,6 +28,7 @@ public class BlogAdminController {
         this.restClient = RestClient.builder().baseUrl(shopifyApiUrl).build();
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('MODULE_blogs')")
     @GetMapping("/admin/blogs")
     public List<BlogPost> listBlogs(
             @RequestParam(value = "category", required = false) String category,
@@ -56,12 +57,14 @@ public class BlogAdminController {
         return list;
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('MODULE_blogs')")
     @GetMapping("/admin/blogs/{id}")
     public BlogPost getBlog(@PathVariable("id") Long id) {
         return blogRepo.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Blog not found"));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('MODULE_blogs')")
     @PostMapping("/admin/blogs")
     public ResponseEntity<BlogPost> createBlog(@RequestBody Map<String, Object> body) {
         String title = String.valueOf(body.get("title"));
@@ -93,6 +96,7 @@ public class BlogAdminController {
         return ResponseEntity.ok(saved);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('MODULE_blogs')")
     @PutMapping("/admin/blogs/{id}")
     public ResponseEntity<BlogPost> updateBlog(@PathVariable("id") Long id, @RequestBody Map<String, Object> body) {
         BlogPost post = blogRepo.findById(id)
@@ -120,6 +124,7 @@ public class BlogAdminController {
         return ResponseEntity.ok(saved);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('MODULE_blogs')")
     @DeleteMapping("/admin/blogs/{id}")
     public ResponseEntity<Map<String, Object>> deleteBlog(@PathVariable("id") Long id) {
         BlogPost post = blogRepo.findById(id)
@@ -143,6 +148,7 @@ public class BlogAdminController {
         return ResponseEntity.ok(Map.of("deleted", true, "id", id));
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('MODULE_blogs')")
     @PostMapping("/admin/blogs/sync-all")
     public ResponseEntity<Map<String, Object>> syncAllToStorefront() {
         syncAllToDisk();

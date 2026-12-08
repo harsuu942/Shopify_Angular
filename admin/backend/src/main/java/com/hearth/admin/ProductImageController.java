@@ -37,7 +37,7 @@ class ProductImageController {
   }
 
   @PostMapping(value="/api/products/images",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_products')")
   Map<String,String> upload(@RequestPart("file") MultipartFile file) throws IOException {
     if(file.isEmpty())throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"Select an image to upload");
     var contentType=file.getContentType()==null?"":file.getContentType().toLowerCase();
@@ -55,7 +55,7 @@ class ProductImageController {
   }
 
   @GetMapping("/api/products/images")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_products')")
   java.util.List<Map<String,Object>> listImages() throws IOException {
     var allProducts = products.findAll();
     try (var stream = Files.list(uploadDir)) {
@@ -106,7 +106,7 @@ class ProductImageController {
   }
 
   @PostMapping(value="/api/products/images/bulk",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_products')")
   java.util.List<Map<String,Object>> uploadBulk(
       @RequestPart("files") MultipartFile[] files,
       @RequestParam(defaultValue="true") boolean autoMatch) throws IOException {
@@ -190,7 +190,7 @@ class ProductImageController {
   record AssignImageRequest(String imageUrl, Long productId, String variantEan) {}
 
   @PostMapping("/api/products/images/assign")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_products')")
   Map<String,Object> assignImage(@RequestBody AssignImageRequest req) {
     if (req.productId() == null && (req.variantEan() == null || req.variantEan().isBlank())) {
       throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "ProductId or variantEan is required");
@@ -226,7 +226,7 @@ class ProductImageController {
   record UnassignImageRequest(String imageUrl, Long productId, String variantEan) {}
 
   @PostMapping("/api/products/images/unassign")
-  @PreAuthorize("hasAnyRole('ADMIN','CATALOGUE_MANAGER')")
+  @PreAuthorize("hasAuthority('MODULE_products')")
   Map<String,Object> unassignImage(@RequestBody UnassignImageRequest req) {
     if (req.imageUrl() == null || req.imageUrl().isBlank()) {
       throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "ImageUrl is required");

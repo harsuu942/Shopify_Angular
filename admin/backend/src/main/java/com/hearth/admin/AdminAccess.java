@@ -1,0 +1,169 @@
+package com.hearth.admin;
+
+import jakarta.persistence.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.*;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.*;
+
+@Entity
+@Table(name = "admin_roles")
+class AdminRole extends BaseEntity {
+  @Column(nullable = false, unique = true, length = 72)
+  String code;
+  @Column(nullable = false, length = 60)
+  String name;
+  @Column(nullable = false, length = 1000)
+  String modules = "";
+}
+
+interface AdminRoleRepository extends JpaRepository<AdminRole, Long> {
+  Optional<AdminRole> findByCode(String code);
+}
+
+@Service
+class AdminAccess {
+  static final List<String> MODULES = List.of("dashboard", "reports", "products", "customers", "quotes",
+      "purchaseOrders", "orders", "promotions", "inventory", "inquiries", "reviews", "content",
+      "blogs", "audit", "companies", "banners", "navigation", "companySettings", "shippingSettings");
+  private static final List<String> LEGACY_CATALOGUE = List.of("products", "inventory", "inquiries",
+      "reviews", "companies", "content", "banners", "navigation", "blogs");
+  private final AdminRoleRepository roles;
+
+  AdminAccess(AdminRoleRepository roles) {
+    this.roles = roles;
+  }
+
+  boolean isSuperAdmin(AdminUser user) {
+    return "ADMIN".equals(user.role) || "SUPER_ADMIN".equals(user.role);
+  }
+
+  List<String> modules(AdminUser user) {
+    if (isSuperAdmin(user)) return MODULES;
+    if ("CATALOGUE_MANAGER".equals(user.role)) return LEGACY_CATALOGUE;
+    if (user.role == null) return List.of();
+    return roles.findByCode(user.role).map(this::modules).orElseGet(List::of);
+  }
+
+  List<String> modules(AdminRole role) {
+    return Arrays.stream(role.modules.split(",")).filter(MODULES::contains).toList();
+  }
+
+  Profile profile(AdminUser user) {
+    return new Profile(user.name, user.email, user.role, isSuperAdmin(user), modules(user));
+  }
+
+  record Profile(String name, String email, String role, boolean superAdmin, List<String> modules) {}
+}
+
+@RestController
+@RequestMapping("/api/access")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
+class AdminAccessController {
+  private final AdminRoleRepository roles;
+  private final AdminUserRepository users;
+  private final AdminAccess access;
+  private final PasswordEncoder encoder;
+  private final AuditService audit;
+
+  AdminAccessController(AdminRoleRepository roles, AdminUserRepository users, AdminAccess access,
+                        PasswordEncoder encoder, AuditService audit) {
+    this.roles = roles;
+    this.users = users;
+    this.access = access;
+    this.encoder = encoder;
+    this.audit = audit;
+  }
+
+  record RoleInput(@NotBlank @Size(max = 60) String name, @NotNull @Size(max = 19) Set<@NotBlank String> modules) {}
+  record RoleView(String code, String name, List<String> modules) {}
+  record StaffView(Long id, String name, String email, String role, boolean active, boolean superAdmin) {}
+  record StaffInput(@NotBlank @Size(max = 100) String name, @NotBlank @Email @Size(max = 254) String email,
+                    @NotBlank @Size(min = 12, max = 72) String password, @NotBlank String role) {}
+  record StaffUpdate(@NotBlank String role, @NotNull Boolean active) {}
+
+  @GetMapping
+  Map<String, Object> list() {
+    return Map.of("modules", AdminAccess.MODULES,
+        "roles", roles.findAll().stream().map(this::roleView).toList(),
+        "users", users.findAll().stream().map(this::staffView).toList());
+  }
+
+  @PostMapping("/roles")
+  RoleView createRole(@Valid @RequestBody RoleInput input, Authentication actor, HttpServletRequest request) {
+    var role = new AdminRole();
+    role.code = "CUSTOM_" + UUID.randomUUID();
+    return saveRole(role, input, actor, request);
+  }
+
+  @PutMapping("/roles/{code}")
+  RoleView updateRole(@PathVariable String code, @Valid @RequestBody RoleInput input,
+                      Authentication actor, HttpServletRequest request) {
+    return saveRole(findRole(code), input, actor, request);
+  }
+
+  @PostMapping("/users")
+  StaffView createUser(@Valid @RequestBody StaffInput input, Authentication actor, HttpServletRequest request) {
+    var role = findRole(input.role());
+    var email = input.email().strip().toLowerCase(Locale.ROOT);
+    if (users.findByEmailIgnoreCase(email).isPresent()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already in use");
+    }
+    if (input.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 UTF-8 bytes");
+    }
+    var user = new AdminUser();
+    user.name = input.name().strip();
+    user.email = email;
+    user.role = role.code;
+    user.passwordHash = encoder.encode(input.password());
+    users.save(user);
+    audit.log(actor, "CREATE", "ADMIN_USER", user.id, "Created staff account", request);
+    return staffView(user);
+  }
+
+  @PutMapping("/users/{id}")
+  StaffView updateUser(@PathVariable Long id, @Valid @RequestBody StaffUpdate input,
+                       Authentication actor, HttpServletRequest request) {
+    var user = users.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    if (access.isSuperAdmin(user)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    user.role = findRole(input.role()).code;
+    user.active = input.active();
+    users.save(user);
+    audit.log(actor, "ACCESS_UPDATE", "ADMIN_USER", user.id, "Updated staff role or status", request);
+    return staffView(user);
+  }
+
+  private AdminRole findRole(String code) {
+    return roles.findByCode(code)
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select a custom role"));
+  }
+
+  private RoleView saveRole(AdminRole role, RoleInput input, Authentication actor, HttpServletRequest request) {
+    if (!AdminAccess.MODULES.containsAll(input.modules())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown module");
+    }
+    role.name = input.name().strip();
+    role.modules = String.join(",", AdminAccess.MODULES.stream().filter(input.modules()::contains).toList());
+    roles.save(role);
+    audit.log(actor, "ACCESS_UPDATE", "ADMIN_ROLE", role.code, "Saved module permissions", request);
+    return roleView(role);
+  }
+
+  private RoleView roleView(AdminRole role) {
+    return new RoleView(role.code, role.name, access.modules(role));
+  }
+
+  private StaffView staffView(AdminUser user) {
+    return new StaffView(user.id, user.name, user.email, user.role, user.active, access.isSuperAdmin(user));
+  }
+}
