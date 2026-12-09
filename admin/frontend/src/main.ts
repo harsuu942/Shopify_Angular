@@ -76,22 +76,59 @@ const authInterceptor=(req:any,next:any)=>{
   @if(view()==='noAccess') { <div class="page-head"><h1>Admin workspace</h1></div>@if(!user()?.modules?.length) { <p>Ask your super admin to assign access to a module.</p> } }
   @if(view()==='access' && canAccess('access')) {
     <div class="page-head"><div><h1>Users &amp; Roles</h1><p>Choose the modules each role can access, then assign roles to staff accounts.</p></div></div>
-    @if(accessError()) { <p role="alert">{{accessError()}}</p> }
+    @if(accessError()) { <p class="access-error" role="alert">{{accessError()}}</p> }
     @if(accessSettings(); as settings) {
-      <section class="panel">
-        <form class="form-grid" #roleForm="ngForm" (ngSubmit)="saveStaffRole()">
+      <div class="access-layout">
+      <section class="panel access-editor">
+        <form class="form-grid" (ngSubmit)="saveStaffRole()">
           <h2 class="full">{{roleDraft.code ? 'Edit role permissions' : 'Create a role'}}</h2>
-          <label>Role name<input name="roleName" maxlength="60" required [(ngModel)]="roleDraft.name"></label>
+          <label class="full">Role name<input name="roleName" maxlength="60" required [(ngModel)]="roleDraft.name"
+            (ngModelChange)="roleError.set('')" aria-describedby="role-save-feedback"></label>
+          <fieldset class="full access-permissions">
+            <legend>Module permissions</legend>
+            <div class="access-permission-grid">
           @for(module of settings.modules; track module) {
             <label class="shipping-checkbox"><input type="checkbox" [name]="'module_'+module"
               [ngModel]="roleDraft.modules.includes(module)" (ngModelChange)="toggleStaffModule(module, $event)"> {{moduleLabel(module)}}</label>
           }
+            </div>
+          </fieldset>
+          <div class="full" id="role-save-feedback">
+            @if(roleError()) { <p class="access-error" role="alert">{{roleError()}}</p> }
+            @if(roleSuccess()) { <p class="access-note" role="status">{{roleSuccess()}}</p> }
+          </div>
           <div class="form-actions full">
             @if(roleDraft.code) { <button type="button" class="secondary" (click)="editStaffRole('')">Cancel edit</button> }
-            <button class="primary" [disabled]="roleForm.invalid || accessSaving()">Save role</button></div>
+            <button class="primary" [disabled]="accessSaving()">{{accessSaving() ? 'Saving…' : 'Save role'}}</button></div>
         </form>
       </section>
-      <section class="panel">
+      <section class="panel access-staff">
+        <form class="form-grid" #staffForm="ngForm" (ngSubmit)="createStaff(staffForm.valid === true)">
+          <h2 class="full">Add a staff user</h2>
+          @if(!activeStaffRoles().length) {
+            <p class="full access-note">Create or activate a role first. Every staff user needs an active role.</p>
+          } @else {
+            <label class="full">Name<input name="staffName" autocomplete="name" maxlength="100" required [(ngModel)]="staffDraft.name"></label>
+            <label class="full">Email<input type="email" email name="staffEmail" autocomplete="email" maxlength="254" required [(ngModel)]="staffDraft.email"></label>
+            <label class="full">Initial password
+              <span class="access-password">
+                <input [type]="staffPasswordVisible() ? 'text' : 'password'" autocomplete="new-password" name="staffPassword"
+                  minlength="8" maxlength="72" required [(ngModel)]="staffDraft.password" aria-describedby="staff-password-help">
+                <button type="button" class="secondary" (click)="staffPasswordVisible.set(!staffPasswordVisible())">{{staffPasswordVisible() ? 'Hide' : 'Show'}}</button>
+              </span>
+              <small id="staff-password-help">Use at least 8 characters and include a symbol such as !, &#64;, # or $.</small>
+            </label>
+            <label class="full">Role<select name="staffRole" required [(ngModel)]="staffDraft.role"><option value="">Select a role</option>
+              @for(role of activeStaffRoles(); track role.code) { <option [value]="role.code">{{role.name}}</option> }
+            </select></label>
+            @if(staffError()) { <p class="full access-error" role="alert">{{staffError()}}</p> }
+            @if(staffSuccess()) { <p class="full access-note" role="status">{{staffSuccess()}}</p> }
+            <div class="form-actions full"><button class="primary" [disabled]="accessSaving()">{{accessSaving() ? 'Saving…' : 'Create user'}}</button></div>
+          }
+        </form>
+      </section>
+      </div>
+      <section class="panel access-roles">
         <h2>Roles</h2>
         @if(settings.roles.length) {
           <div class="table-wrap">
@@ -121,18 +158,7 @@ const authInterceptor=(req:any,next:any)=>{
           <p>No roles yet.</p>
         }
       </section>
-      <section class="panel">
-        <form class="form-grid" #staffForm="ngForm" (ngSubmit)="createStaff()">
-          <h2 class="full">Add a staff user</h2>
-          <label>Name<input name="staffName" maxlength="100" required [(ngModel)]="staffDraft.name"></label>
-          <label>Email<input type="email" email name="staffEmail" maxlength="254" required [(ngModel)]="staffDraft.email"></label>
-          <label>Initial password<input type="password" autocomplete="new-password" name="staffPassword" minlength="12" maxlength="72" required [(ngModel)]="staffDraft.password"></label>
-          <label>Role<select name="staffRole" required [(ngModel)]="staffDraft.role"><option value="">Select a role</option>
-            @for(role of activeStaffRoles(); track role.code) { <option [value]="role.code">{{role.name}}</option> }
-          </select></label>
-          <div class="form-actions full"><button class="primary" [disabled]="staffForm.invalid || accessSaving()">Create user</button></div>
-        </form>
-      </section>
+
 
     }
   }
@@ -1532,8 +1558,13 @@ class App {
  accessSettings = signal<AccessSettings | null>(null);
  accessError = signal('');
  accessSaving = signal(false);
+ roleError = signal('');
+ roleSuccess = signal('');
  roleDraft: StaffRole = {code:'', name:'', modules:[], active:true};
  staffDraft = {name:'', email:'', password:'', role:''};
+ staffError = signal('');
+ staffSuccess = signal('');
+ staffPasswordVisible = signal(false);
 
  canAccess(view: View | 'companySettings'): boolean {
    const user = this.user();
@@ -1566,12 +1597,20 @@ class App {
 
  loadAccess() {
    this.http.get<AccessSettings>('/api/access').subscribe({
-     next: settings => this.accessSettings.set(settings),
+     next: settings => {
+       this.accessSettings.set(settings);
+       const active = this.activeStaffRoles();
+       if (!active.some(role => role.code === this.staffDraft.role)) {
+         this.staffDraft.role = active.length === 1 ? active[0].code : '';
+       }
+     },
      error: () => this.accessError.set('Could not load users and roles.')
    });
  }
 
  editStaffRole(code: string) {
+   this.roleError.set('');
+   this.roleSuccess.set('');
    const role = this.accessSettings()?.roles.find(item => item.code === code);
    this.roleDraft = role ? {...role, modules:[...role.modules]} : {code:'', name:'', modules:[], active:true};
  }
@@ -1581,16 +1620,70 @@ class App {
  }
 
  saveStaffRole() {
-   const {code, name, modules} = this.roleDraft;
-   this.saveAccess(code ? 'PUT' : 'POST', code ? `/api/access/roles/${code}` : '/api/access/roles', {name, modules}, () => {
-     this.roleDraft = {code:'', name:'', modules:[], active:true};
-   });
+   if (this.accessSaving()) return;
+   this.roleError.set('');
+   this.roleSuccess.set('');
+   const {code, modules} = this.roleDraft;
+   const name = this.roleDraft.name.trim();
+   if (!name || name.length > 60) {
+     this.roleError.set('Enter a role name between 1 and 60 characters.');
+     return;
+   }
+
+   this.accessSaving.set(true);
+   this.http.request<StaffRole>(code ? 'PUT' : 'POST', code ? `/api/access/roles/${code}` : '/api/access/roles',
+     {body:{name, modules}}).pipe(finalize(() => this.accessSaving.set(false))).subscribe({
+       next: saved => {
+         this.accessSettings.update(settings => {
+           if (!settings) return settings;
+           const roles = settings.roles.some(role => role.code === saved.code)
+             ? settings.roles.map(role => role.code === saved.code ? saved : role)
+             : [...settings.roles, saved];
+           return {...settings, roles};
+         });
+         if (!this.staffDraft.role && saved.active !== false && this.activeStaffRoles().length === 1) {
+           this.staffDraft.role = saved.code;
+         }
+         this.editStaffRole('');
+         this.roleSuccess.set(`Role “${saved.name}” saved.`);
+       },
+       error: error => this.roleError.set(error.status === 403
+         ? 'Only a super admin can save roles.'
+         : error.status === 400
+           ? 'The role was rejected. Check the name and module permissions, then try again.'
+           : 'Could not save the role. Try again.')
+     });
  }
 
- createStaff() {
-   this.saveAccess('POST', '/api/access/users', this.staffDraft, () => {
-     this.staffDraft = {name:'', email:'', password:'', role:''};
-   });
+ createStaff(formValid: boolean) {
+   this.staffError.set('');
+   this.staffSuccess.set('');
+   const {name, email, password, role} = this.staffDraft;
+   if (!name.trim()) return this.staffError.set('Enter the staff member’s name.');
+   if (!this.activeStaffRoles().some(option => option.code === role)) return this.staffError.set('Select an active role.');
+   if ([...password].length < 8 || !/[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/.test(password)) {
+     return this.staffError.set('Use at least 8 characters and include a symbol such as !, @, # or $.');
+   }
+   if (new TextEncoder().encode(password).length > 72) {
+     return this.staffError.set('The password exceeds 72 UTF-8 bytes.');
+   }
+   if (!formValid) return this.staffError.set('Enter a valid email address and check the required fields.');
+
+   this.accessSaving.set(true);
+   this.http.post('/api/access/users', {name:name.trim(), email:email.trim(), password, role})
+     .pipe(finalize(() => this.accessSaving.set(false))).subscribe({
+       next: () => {
+         this.staffDraft = {name:'', email:'', password:'', role};
+         this.staffPasswordVisible.set(false);
+         this.staffSuccess.set(`Staff account created for ${email.trim()}.`);
+       },
+       error: error => {
+         const message = error.status === 409 ? 'An account already uses this email address.'
+           : error.status === 403 ? 'Only a super admin can create staff accounts.'
+           : 'Could not create the account. Check that the role is still active and try again.';
+         this.staffError.set(message);
+       }
+     });
  }
 
  activeStaffRoles = computed(() => this.accessSettings()?.roles.filter(role => role.active !== false) ?? []);

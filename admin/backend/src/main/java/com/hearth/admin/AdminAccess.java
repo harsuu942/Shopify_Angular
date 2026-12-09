@@ -96,7 +96,7 @@ class AdminAccessController {
   record RoleStatus(@NotNull Boolean active) {}
   record StaffView(Long id, String name, String email, String role, boolean active, boolean superAdmin) {}
   record StaffInput(@NotBlank @Size(max = 100) String name, @NotBlank @Email @Size(max = 254) String email,
-                    @NotBlank @Size(min = 12, max = 72) String password, @NotBlank String role) {}
+                    @NotBlank @Size(min = 8, max = 72) String password, @NotBlank String role) {}
   record StaffUpdate(@NotBlank String role, @NotNull Boolean active) {}
 
   @GetMapping
@@ -144,6 +144,11 @@ class AdminAccessController {
     var email = input.email().strip().toLowerCase(Locale.ROOT);
     if (users.findByEmailIgnoreCase(email).isPresent()) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already in use");
+    }
+    if (input.password().codePointCount(0, input.password().length()) < 8
+        || !input.password().matches("(?s).*\\p{Punct}.*")) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "Use at least 8 characters and include a symbol such as !, @, # or $");
     }
     if (input.password().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Password exceeds 72 UTF-8 bytes");

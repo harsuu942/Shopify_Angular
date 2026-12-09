@@ -700,3 +700,24 @@ aside nav p { font-size: 0.72rem !important; }
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.access-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 16px;
+}
+.access-roles { margin-top: 16px; padding: 20px; }
+.access-layout h2, .access-roles h2 { margin-top: 0; }
+.access-permissions { min-width: 0; margin: 0; padding: 12px; border: 1px solid #d5dfdc; border-radius: 8px; }
+.access-permissions legend { padding-inline: 6px; font-weight: 700; }
+.access-permission-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 12px; }
+.access-password { display: flex; align-items: end; gap: 8px; }
+.access-password input { min-width: 0; }
+.access-note, .access-error { margin: 0; padding: 10px 12px; border-radius: 6px; }
+.access-note { background: #eef5f1; }
+.access-error { background: #fff1f1; color: #8c2020; }
+
+@media (max-width: 900px) {
+  .access-layout { grid-template-columns: 1fr; }
+}
