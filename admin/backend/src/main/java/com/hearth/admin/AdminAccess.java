@@ -76,6 +76,7 @@ class AdminAccess {
 @RequestMapping("/api/access")
 @PreAuthorize("hasRole('SUPER_ADMIN')")
 class AdminAccessController {
+  private static final String REMOVED_STAFF = "REMOVED_STAFF";
   private final AdminRoleRepository roles;
   private final AdminUserRepository users;
   private final AdminAccess access;
@@ -103,7 +104,7 @@ class AdminAccessController {
   Map<String, Object> list() {
     return Map.of("modules", AdminAccess.MODULES,
         "roles", roles.findAll().stream().map(this::roleView).toList(),
-        "users", users.findAll().stream().map(this::staffView).toList());
+        "users", users.findAll().stream().filter(user -> !REMOVED_STAFF.equals(user.role)).map(this::staffView).toList());
   }
 
   @PostMapping("/roles")
@@ -166,13 +167,32 @@ class AdminAccessController {
   @PutMapping("/users/{id}")
   StaffView updateUser(@PathVariable Long id, @Valid @RequestBody StaffUpdate input,
                        Authentication actor, HttpServletRequest request) {
-    var user = users.findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-    if (access.isSuperAdmin(user)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-    user.role = activeRole(input.role()).code;
+    var user = editableStaff(id);
+    boolean roleChanged = !Objects.equals(user.role, input.role());
+    if (roleChanged || (input.active() && !"CATALOGUE_MANAGER".equals(user.role))) {
+      user.role = activeRole(input.role()).code;
+    }
     user.active = input.active();
     users.save(user);
     audit.log(actor, "ACCESS_UPDATE", "ADMIN_USER", user.id, "Updated staff role or status", request);
     return staffView(user);
+  }
+
+  @DeleteMapping("/users/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void deleteUser(@PathVariable("id") Long id, Authentication actor, HttpServletRequest request) {
+    var user = editableStaff(id);
+    user.active = false;
+    user.role = REMOVED_STAFF;
+    users.save(user);
+    audit.log(actor, "DELETE", "ADMIN_USER", user.id, "Removed staff account", request);
+  }
+
+  private AdminUser editableStaff(Long id) {
+    var user = users.findById(id).filter(account -> !REMOVED_STAFF.equals(account.role))
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    if (access.isSuperAdmin(user)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+    return user;
   }
 
   private AdminRole activeRole(String code) {

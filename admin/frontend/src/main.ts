@@ -15,7 +15,8 @@ interface TechnicalTemplate{id:string;name:string;specs:TechnicalSpecItem[];dime
 interface ProductTechnicalData{enabled:boolean;template:string;sectionTitle:string;overview:string;deliveryDetails:string;guaranteeDetails:string;relatedSkus:string;includedItems:string[];features:TechnicalFeature[];specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string};schematic:{imageUrl:string;displayWidth:number;displayHeight:number;alt:string;caption:string}}
 interface User{name:string;email:string;role:string;superAdmin?:boolean;modules?:string[]}
 interface StaffRole{code:string;name:string;modules:string[];active:boolean}
-interface AccessSettings{modules:string[];roles:StaffRole[]}
+interface StaffAccount{id:number;name:string;email:string;role:string;active:boolean;superAdmin:boolean}
+interface AccessSettings{modules:string[];roles:StaffRole[];users:StaffAccount[]}
 
 const authInterceptor=(req:any,next:any)=>{
   const token=sessionStorage.getItem('hearth_admin_token') || localStorage.getItem('hearth_admin_token');
@@ -156,6 +157,51 @@ const authInterceptor=(req:any,next:any)=>{
           </div>
         } @else {
           <p>No roles yet.</p>
+        }
+      </section>
+      <section class="panel access-roles">
+        <h2>Staff accounts</h2>
+        @if(staffActionError()) { <p class="access-error" role="alert">{{staffActionError()}}</p> }
+        @if(settings.users.length) {
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+              <tbody>
+                @for(account of settings.users; track account.id) {
+                  <tr>
+                    <td><strong>{{account.name}}</strong></td>
+                    <td>{{account.email}}</td>
+                    @if(staffEdit?.id === account.id ? staffEdit : null; as draft) {
+                      <td><select aria-label="Staff role" [(ngModel)]="draft.role">
+                        @if(!staffRoleIsAssignable(account.role)) {
+                          <option [value]="account.role">{{staffAccountRole(account)}}</option>
+                        }
+                        @for(role of activeStaffRoles(); track role.code) { <option [value]="role.code">{{role.name}}</option> }
+                      </select></td>
+                      <td><label class="shipping-checkbox"><input type="checkbox" [(ngModel)]="draft.active"> Active</label></td>
+                      <td><div class="role-actions">
+                        <button type="button" class="primary" [disabled]="accessSaving()" (click)="updateStaffAccount(draft)">Save</button>
+                        <button type="button" class="secondary" [disabled]="accessSaving()" (click)="staffEdit = null">Cancel</button>
+                      </div></td>
+                    } @else {
+                      <td>{{staffAccountRole(account)}}</td>
+                      <td>{{account.active ? 'Active' : 'Inactive'}}</td>
+                      <td>
+                        @if(!account.superAdmin) {
+                          <div class="role-actions">
+                            <button type="button" class="secondary" [disabled]="accessSaving()" (click)="editStaffAccount(account)">Edit</button>
+                            <button type="button" class="danger-action" [disabled]="accessSaving()" (click)="deleteStaffAccount(account)">Delete</button>
+                          </div>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p>No staff accounts yet.</p>
         }
       </section>
 
@@ -1670,9 +1716,12 @@ class App {
    if (!formValid) return this.staffError.set('Enter a valid email address and check the required fields.');
 
    this.accessSaving.set(true);
-   this.http.post('/api/access/users', {name:name.trim(), email:email.trim(), password, role})
+   this.http.post<StaffAccount>('/api/access/users', {name:name.trim(), email:email.trim(), password, role})
      .pipe(finalize(() => this.accessSaving.set(false))).subscribe({
-       next: () => {
+       next: account => {
+         this.accessSettings.update(settings => settings
+           ? {...settings, users:[...settings.users.filter(user => user.id !== account.id), account]}
+           : settings);
          this.staffDraft = {name:'', email:'', password:'', role};
          this.staffPasswordVisible.set(false);
          this.staffSuccess.set(`Staff account created for ${email.trim()}.`);
@@ -1687,6 +1736,56 @@ class App {
  }
 
  activeStaffRoles = computed(() => this.accessSettings()?.roles.filter(role => role.active !== false) ?? []);
+
+ staffEdit: StaffAccount | null = null;
+ staffActionError = signal('');
+
+ editStaffAccount(account: StaffAccount) {
+   this.staffActionError.set('');
+   this.staffEdit = {...account};
+ }
+
+ staffRoleIsAssignable(code: string): boolean {
+   return this.activeStaffRoles().some(role => role.code === code);
+ }
+
+ updateStaffAccount(account: StaffAccount) {
+   this.staffActionError.set('');
+   this.accessSaving.set(true);
+   this.http.put<StaffAccount>(`/api/access/users/${account.id}`, {role:account.role, active:account.active})
+     .pipe(finalize(() => this.accessSaving.set(false))).subscribe({
+       next: saved => {
+         this.accessSettings.update(settings => settings
+           ? {...settings, users:settings.users.map(user => user.id === saved.id ? saved : user)} : settings);
+         this.staffEdit = null;
+         this.notify('Staff account updated');
+       },
+       error: error => this.staffActionError.set(error.error?.message || 'Could not update the staff account.')
+     });
+ }
+
+ deleteStaffAccount(account: StaffAccount) {
+   if (!confirm(`Delete the staff account for ${account.email}? This revokes their access and reserves their email.`)) return;
+   this.staffActionError.set('');
+   this.accessSaving.set(true);
+   this.http.delete(`/api/access/users/${account.id}`).pipe(finalize(() => this.accessSaving.set(false))).subscribe({
+     next: () => {
+       this.accessSettings.update(settings => settings
+         ? {...settings, users:settings.users.filter(user => user.id !== account.id)} : settings);
+       if (this.staffEdit?.id === account.id) this.staffEdit = null;
+       this.notify('Staff account deleted');
+     },
+     error: error => this.staffActionError.set(error.error?.message || 'Could not delete the staff account.')
+   });
+ }
+
+ staffAccountRole(account: StaffAccount): string {
+   if (account.superAdmin) return 'Super admin';
+   if (account.role === 'CATALOGUE_MANAGER') return 'Catalogue manager';
+   const role = this.accessSettings()?.roles.find(item => item.code === account.role);
+   if (!role) return 'Role unavailable';
+   return role.active === false ? `${role.name} (inactive)` : role.name;
+ }
 
  roleModuleLabels(role: StaffRole): string {
    return role.modules.map(module => this.moduleLabel(module)).join(', ');
