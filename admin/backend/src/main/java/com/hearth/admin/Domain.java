@@ -49,6 +49,8 @@ class Product extends BaseEntity {
   public String staticContentSlug;
   @Column(length=4000) public String documentsJson;
   @Column(length=16000) public String technicalDataJson;
+  /** CSV import only: raw product-page cells (see ProductContentColumns). Never stored. */
+  @jakarta.persistence.Transient public java.util.Map<String,String> importColumns;
   public String syncStatus = "PENDING";
   @Column(length=1000) public String syncError;
   public Instant lastSyncedAt;

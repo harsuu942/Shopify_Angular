@@ -148,7 +148,19 @@ class TermaWorkbookImporter {
     Map.entry("watts", List.of("outputwatts756520", "watts", "wattage", "outputwatts")),
     Map.entry("btu", List.of("outputbtusdeltat50756520", "btu", "outputbtu")),
     Map.entry("warranty", List.of("lengthofguarantee", "warranty", "guarantee", "warrantyyears")),
-    Map.entry("imageurl", List.of("imageurl", "image", "photo", "picture"))
+    Map.entry("imageurl", List.of("imageurl", "image", "photo", "picture")),
+    // Product page content (see ProductContentColumns for the cell formats)
+    Map.entry("discount", List.of("discountpercent", "discount", "discountpercentoff", "percentoff")),
+    Map.entry("variantimages", List.of("variantimages", "extravariantimages", "extraimages")),
+    Map.entry("galleryimages", List.of("galleryimages", "gallery", "morephotos", "moreimages")),
+    Map.entry("relatedskus", List.of("relatedskus", "compatibleskus", "compatibleproducts", "relatedproducts")),
+    Map.entry("pipecentres", List.of("pipecentres", "pipecenters", "pipecentresrule")),
+    Map.entry("documents", List.of("documents", "downloads", "pdfs")),
+    Map.entry("includeditems", List.of("includeditems", "includedinthebox", "inthebox")),
+    Map.entry("features", List.of("features", "keyfeatures")),
+    Map.entry("specs", List.of("specs", "specifications", "specrows")),
+    Map.entry("hideonstorefront", List.of("hideonstorefront", "hide")),
+    Map.entry("showonstorefront", List.of("showonstorefront", "show"))
   );
 
   private final ProductRepository products; private final CatalogueSyncService sync;
@@ -183,6 +195,12 @@ class TermaWorkbookImporter {
         String img=text(first,columns,"imageurl",formatter,evaluator);
         if(!img.isBlank()) product.imageUrl=img;
         product.status="PUBLISHED"; product.archived=false;
+        Integer discount=integer(first,columns,"discount",formatter,evaluator);
+        if(discount!=null&&discount>=0&&discount<=90) product.discountPercent=discount;
+        String docs=text(first,columns,"documents",formatter,evaluator);
+        if(!docs.isBlank()) product.documentsJson=ProductContentColumns.documentsJson(docs);
+        Map<String,String> content=new HashMap<>();
+        for(String col:ProductContentColumns.COLUMNS) content.put(col,text(first,columns,col,formatter,evaluator));
         
         List<ProductVariant> incoming=new ArrayList<>();
         Set<String> seenEans=new HashSet<>();
@@ -231,6 +249,10 @@ class TermaWorkbookImporter {
           v.warrantyYears=years(text(row,columns,"warranty",formatter,evaluator));
           String vImg=text(row,columns,"imageurl",formatter,evaluator);
           v.imageUrl=vImg.isBlank()?product.imageUrl:vImg;
+          String extra=text(row,columns,"variantimages",formatter,evaluator);
+          if(!extra.isBlank()) v.imageUrlsJson=String.join(", ",ProductContentColumns.split(extra.replace(',','|')));
+          Integer rowDiscount=integer(row,columns,"discount",formatter,evaluator);
+          if(rowDiscount!=null&&rowDiscount>=0&&rowDiscount<=90) v.discountPercent=rowDiscount;
           v.product=product;
           incoming.add(v);
           variantCount++;
@@ -238,6 +260,7 @@ class TermaWorkbookImporter {
         product.replaceVariants(incoming);
 
         if(product.name.isBlank()){skipped+=entry.getValue().size();warnings.add("Skipped "+baseSku+": product name is blank");continue;}
+        ProductContentColumns.apply(product,content);
         if(!product.variants.isEmpty()){
           var primary=product.variants.get(0);
           if(primary.priceMinor!=null&&primary.priceMinor>0)product.priceMinor=primary.priceMinor;
@@ -258,7 +281,9 @@ class TermaWorkbookImporter {
         var out=new java.io.ByteArrayOutputStream()){
       Sheet sheet=wb.createSheet("Product Catalogue");
       Row header=sheet.createRow(0);
-      String[] cols={"SKU","Product Name","Brand","Category","Description","Price (Ex VAT)","Cost Price","Stock","EAN Barcode","Height (mm)","Width (mm)","Watts","BTU","Colour"};
+      String[] cols={"SKU","Product Name","Brand","Category","Description","Price (Ex VAT)","Cost Price","Stock","EAN Barcode","Height (mm)","Width (mm)","Watts","BTU","Colour",
+        "Depth (mm)","Panel","Warranty","Lead Time","Discount Percent","Variant SKU","Image URL","Variant Images",
+        "Template","Overview","Included Items","Features","Specs","Badges","Gallery Images","Documents","Related SKUs","Pipe Centres","Delivery Details","Guarantee Details","Hide On Storefront"};
       CellStyle headerStyle=wb.createCellStyle();
       Font font=wb.createFont();
       font.setBold(true);
@@ -268,11 +293,17 @@ class TermaWorkbookImporter {
         c.setCellValue(cols[i]);
         c.setCellStyle(headerStyle);
       }
+      // Page-content columns only need filling on the first row of each SKU.
       Object[][] sampleData={
-        {"OXF-001","Oxford Cast Iron Designer Radiator","Hearth Luxury","Designer Radiators","Victorian aesthetic with high BTU output",795.00,380.00,15,"505699991001",600,800,1200,4095,"Anthracite"},
-        {"OXF-001","Oxford Cast Iron Designer Radiator","Hearth Luxury","Designer Radiators","Victorian aesthetic with high BTU output",845.00,410.00,10,"505699991002",600,1000,1500,5118,"Brushed Brass"},
-        {"CAM-002","Cambridge Brass Towel Rail","Hearth Luxury","Heated Towel Rails","Solid brushed brass with generous rung spacing",420.00,195.00,25,"505699992001",1200,500,600,2047,"Polished Chrome"},
-        {"VER-003","Verona Vertical Column Radiator","Terma","Vertical Radiators","Contemporary vertical column design",550.00,260.00,12,"505699993001",1800,400,1400,4777,"Matt Black"}
+        {"OXF-001","Oxford Cast Iron Designer Radiator","Hearth Luxury","Designer Radiators","Victorian aesthetic with high BTU output",795.00,380.00,15,"505699991001",600,800,1200,4095,"Anthracite",
+          220,"3 column",10,"2-3 working days",10,"OXF-001-600-800","","",
+          "radiator","Cast iron column radiator for period homes.","Wall brackets|Air vent|Blanking plug","High output: Cast iron holds heat for longer|Hand finished: Each radiator is painted by hand","Material: Cast iron|Finish: Anthracite|Maximum working pressure: 6 bar","shield: {warranty} year guarantee|truck: Free UK delivery over £500","","Installation guide=https://example.com/oxford-installation.pdf","TRV-01","offset:90","","10 year guarantee against manufacturing defects.",""},
+        {"OXF-001","Oxford Cast Iron Designer Radiator","Hearth Luxury","Designer Radiators","Victorian aesthetic with high BTU output",845.00,410.00,10,"505699991002",600,1000,1500,5118,"Brushed Brass",
+          220,"3 column",10,"2-3 working days",10,"OXF-001-600-1000","","","","","","","","","","","","","","",""},
+        {"CAM-002","Cambridge Brass Towel Rail","Hearth Luxury","Heated Towel Rails","Solid brushed brass with generous rung spacing",420.00,195.00,25,"505699992001",1200,500,600,2047,"Polished Chrome",
+          110,"",5,"",0,"","","","towel","","","","","","","","","","","",""},
+        {"TRV-01","Chrome Angled TRV Valve Set","Hearth Luxury","Valves","Thermostatic radiator valve pair",29.99,12.00,40,"505699994001","","","","","Chrome",
+          "","",5,"",0,"","","","valve","","2 x valves|Decorative shrouds","","Finish: Polished chrome","","","","","hidden","","","valveBundle"}
       };
       for(int r=0;r<sampleData.length;r++){
         Row row=sheet.createRow(r+1);

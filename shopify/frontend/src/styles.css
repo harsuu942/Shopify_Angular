@@ -12800,3 +12800,12 @@ html,body,app-root{max-width:100%;overflow-x:hidden}
 .basket-quote-status {
   min-height: 1.5em;
 }
+
+/* Product page values controlled from the admin product editor */
+.bh-guide-link{display:inline-flex;align-items:center;gap:6px;margin:4px 0 14px;padding:0;border:0;background:none;color:#0369a1;font-weight:700;font-size:.9rem;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.bh-guide-link:hover{color:#075985}
+.bh-config-colour{font-size:.88rem;color:#334155;margin:2px 0 10px}
+.bh-stock-row{flex-wrap:wrap}
+.bh-stock-extra{display:inline-flex;align-items:center;font-size:.82rem;color:#334155;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:999px;padding:2px 10px;margin-left:6px}
+.pdp-downloads-card a{color:#0369a1;font-weight:600;text-decoration:none}
+.pdp-downloads-card a:hover{text-decoration:underline}

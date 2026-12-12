@@ -145,7 +145,7 @@ class ProductController {
     audit.log(a,"TOGGLE_BRAND","PRODUCT",brand,"Switched "+changed+" products to "+targetStatus,req);
     return Map.of("brand",brand,"updated",changed,"status",targetStatus);
   }
-  @PostMapping("/import") @Transactional Map<String,Integer> importProducts(@RequestBody List<Product> incoming,Authentication a,HttpServletRequest req){int created=0,updated=0;for(var p:incoming){validate(p);var existing=repo.findBySku(p.sku);if(existing.isPresent()){var x=existing.get();x.name=p.name;x.brand=p.brand;x.category=p.category;x.description=p.description;x.imageUrl=p.imageUrl;x.sourceUrl=p.sourceUrl;x.archived=false;x.replaceVariants(p.variants);var saved=repo.save(x);sync.sync(saved);updated++;}else{p.id=null;p.replaceVariants(p.variants);var saved=repo.save(p);sync.sync(saved);created++;}}audit.log(a,"IMPORT","PRODUCT","bulk","Imported "+created+" and updated "+updated+" products",req);return Map.of("created",created,"updated",updated,"total",incoming.size());}
+  @PostMapping("/import") @Transactional Map<String,Integer> importProducts(@RequestBody List<Product> incoming,Authentication a,HttpServletRequest req){int created=0,updated=0;for(var p:incoming){validate(p);var existing=repo.findBySku(p.sku);if(existing.isPresent()){var x=existing.get();x.name=p.name;x.brand=p.brand;x.category=p.category;x.description=p.description;x.imageUrl=p.imageUrl;x.sourceUrl=p.sourceUrl;x.archived=false;if(p.variants!=null&&!p.variants.isEmpty())x.replaceVariants(p.variants);applyImportColumns(x,p.importColumns);var saved=repo.save(x);sync.sync(saved);updated++;}else{p.id=null;p.replaceVariants(p.variants);applyImportColumns(p,p.importColumns);var saved=repo.save(p);sync.sync(saved);created++;}}audit.log(a,"IMPORT","PRODUCT","bulk","Imported "+created+" and updated "+updated+" products",req);return Map.of("created",created,"updated",updated,"total",incoming.size());}
   @PostMapping(value="/import-workbook",consumes="multipart/form-data") ImportResult importWorkbook(@RequestPart("file") MultipartFile file,Authentication a,HttpServletRequest req) throws Exception {var result=workbookImporter.importWorkbook(file);audit.log(a,"IMPORT","PRODUCT","workbook","Imported "+result.created()+" products and "+result.variants()+" variants",req);return result;}
   @GetMapping("/import-workbook/sample")
   public org.springframework.http.ResponseEntity<byte[]> downloadSampleWorkbook() throws Exception {
@@ -169,6 +169,17 @@ class ProductController {
     return Map.of("storefrontRemoved", storefrontRemoved);
   }
   private Product find(Long id){return repo.findById(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Product not found"));}
+  /** Product-page columns from a CSV row; only cells with a value change the product. */
+  private void applyImportColumns(Product target,Map<String,String> cells){
+    if(cells==null||cells.isEmpty())return;
+    var c=new HashMap<String,String>();cells.forEach((k,v)->{if(k!=null&&v!=null)c.put(k.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]",""),v);});
+    String discount=c.getOrDefault("discountpercent",c.getOrDefault("discount","")).trim();
+    if(!discount.isBlank()){try{int d=Integer.parseInt(discount.replace("%",""));if(d>=0&&d<=90)target.discountPercent=d;}catch(NumberFormatException ignored){}}
+    String availability=c.getOrDefault("availability","").trim();if(!availability.isBlank())target.availability=availability.toUpperCase(Locale.ROOT).replace(' ','_');
+    String lead=c.getOrDefault("leadtime","").trim();if(!lead.isBlank())target.leadTime=lead;
+    String docs=c.getOrDefault("documents","");if(!docs.isBlank())target.documentsJson=ProductContentColumns.documentsJson(docs);
+    ProductContentColumns.apply(target,c);
+  }
   private void validate(Product p){if(p.sku==null||p.sku.isBlank()||p.name==null||p.name.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"SKU and name are required");if(p.priceMinor<0||p.costMinor<0)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Prices cannot be negative");if("PUBLISHED".equals(p.status)&&(p.category==null||p.category.isBlank()||p.priceMinor<=0))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Published products require category and price");var eans=new HashSet<String>();var skus=new HashSet<String>();for(var v:p.variants){if(v.variantSku==null||v.variantSku.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Every variant requires a unique Variant SKU");v.variantSku=v.variantSku.trim();if(!skus.add(v.variantSku.toLowerCase()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Variant SKU values must be unique within a product");if(v.ean!=null&&v.ean.isBlank())v.ean=null;if(v.ean!=null&&!eans.add(v.ean))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"EAN values must be unique within a product");}}
 }
 

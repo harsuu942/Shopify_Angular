@@ -1255,7 +1255,7 @@
           <!-- Product Code & EAN -->
           <div class="bh-sku-row">
             <span>Product Code <strong>{{currentSku(p)}}</strong></span>
-            @if(currentEan(p)) {
+            @if(pdpShow(p,'ean') && currentEan(p)) {
               <span class="bh-sku-sep">|</span>
               <span>EAN: <strong>{{currentEan(p)}}</strong></span>
             }
@@ -1300,6 +1300,9 @@
             }
           </div>
 
+          @if(pdpShow(p,'buyingGuide') && p.staticContentSlug) {
+            <button type="button" class="bh-guide-link" (click)="openCmsPage(p.staticContentSlug)">📘 Read the buying &amp; sizing guide →</button>
+          }
           <!-- "Configure Your Product" Box -->
           <div class="bh-configurator-card">
             <h3 class="bh-config-heading">Configure Your Product</h3>
@@ -1358,8 +1361,13 @@
               </div>
             }
 
+            @if(pdpShow(p,'colour') && pdpColour(p)) {
+              <div class="bh-config-colour">Colour / finish: <strong>{{pdpColour(p)}}</strong></div>
+            }
             <!-- Quick Specs Summary Strip -->
+            @if(!isV2(p) || (pdpShow(p,'outputRows') && (currentBtu(p) || currentWatts(p))) || pdpPipeCentres(p)) {
             <div class="bh-specs-summary-strip">
+              @if(pdpShow(p,'outputRows') && (currentBtu(p) || currentWatts(p))) {
               <div class="bh-spec-cell">
                 <span class="bh-spec-k">BTU:</span>
                 <strong class="bh-spec-v">{{currentBtu(p) | number}}</strong>
@@ -1369,46 +1377,42 @@
                 <span class="bh-spec-k">Watts:</span>
                 <strong class="bh-spec-v">{{currentWatts(p) | number}}</strong>
               </div>
-              <span class="bh-spec-pipe">|</span>
+              }
+              @if(pdpPipeCentres(p)) {
+              @if(pdpShow(p,'outputRows') && (currentBtu(p) || currentWatts(p))) {<span class="bh-spec-pipe">|</span>}
               <div class="bh-spec-cell">
                 <span class="bh-spec-k">Pipe centres:</span>
-                <strong class="bh-spec-v">{{currentPipeCentres(p)}}</strong>
+                <strong class="bh-spec-v">{{pdpPipeCentres(p)}}</strong>
               </div>
+              }
               <button type="button" class="bh-view-full-specs-btn" (click)="selectPdpTab('specs')">
                 View Full Specifications
               </button>
             </div>
+            }
 
-            <!-- BestHeating Trust & Quality Badges (Row of 4 circular outline icons) -->
+            <!-- Trust badges (set per product in Admin; older products keep the standard four) -->
+            @if(pdpShow(p,'badges') && pdpBadges(p).length) {
             <div class="bh-trust-icons-strip">
+              @for(b of pdpBadges(p); track $index) {
               <div class="bh-trust-icon-item">
                 <div class="bh-icon-circle">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  @switch(b.icon) {
+                    @case('shield') {<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>}
+                    @case('gear') {<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>}
+                    @case('en442') {<span class="bh-en-text">EN<br>442</span>}
+                    @case('clock') {<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>}
+                    @case('truck') {<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>}
+                    @case('leaf') {<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>}
+                    @case('star') {<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>}
+                    @default {<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>}
+                  }
                 </div>
-                <span class="bh-icon-caption">industry-leading {{p.warrantyYears || 10}} year guarantee</span>
+                <span class="bh-icon-caption">{{b.text}}</span>
               </div>
-
-              <div class="bh-trust-icon-item">
-                <div class="bh-icon-circle">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </div>
-                <span class="bh-icon-caption">Superior 1.5mm steel</span>
-              </div>
-
-              <div class="bh-trust-icon-item">
-                <div class="bh-icon-circle">
-                  <span class="bh-en-text">EN<br>442</span>
-                </div>
-                <span class="bh-icon-caption">EN442 Certified for peace of mind</span>
-              </div>
-
-              <div class="bh-trust-icon-item">
-                <div class="bh-icon-circle">
-                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                </div>
-                <span class="bh-icon-caption">Quality assured - Tested to 10 bar</span>
-              </div>
+              }
             </div>
+            }
 
             <!-- Add to Basket CTA -->
             <div class="bh-add-to-basket-container">
@@ -1433,11 +1437,13 @@
               <strong>{{isSelectedConfigurationOutOfStock(p) ? 'Out of stock' : 'In stock'}}</strong>
               <span class="bh-stock-sep">—</span>
               <span class="bh-dispatch-msg">Dispatched via specialist tracked courier.</span>
+              @if(pdpShow(p,'availability') && pdpAvailability(p)) {<span class="bh-stock-extra">{{pdpAvailability(p)}}</span>}
+              @if(pdpShow(p,'leadTime') && pdpLeadTime(p)) {<span class="bh-stock-extra">Lead time: {{pdpLeadTime(p)}}</span>}
             </div>
           </div>
 
           <!-- Matching Valves Companion -->
-          @if(p.category && (p.category.includes('Radiator') || p.category.includes('Heating') || p.category.includes('Towel'))) {
+          @if(pdpShow(p,'valveBundle')) {
             <div class="pdp-valve-bundle-box">
               <div class="valve-bundle-badge">
                 <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" class="me-1"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
@@ -1483,10 +1489,12 @@
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
             Delivery & Guarantee
           </button>
+          @if(pdpShow(p,'relatedTab')) {
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'valves'" (click)="selectPdpTab('valves')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
             Compatible Valves & Kits
           </button>
+          }
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'reviews'" (click)="selectPdpTab('reviews')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" class="me-2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             Customer Reviews ({{productReviews(p).length}})
@@ -1510,6 +1518,14 @@
                     </ul>
                   </div>
                   }
+                  @if(pdpShow(p,'documents') && pdpDocuments(p).length) {
+                  <div class="whats-in-box-card pdp-downloads-card">
+                    <h4>Downloads:</h4>
+                    <ul class="box-items-list">
+                      @for(doc of pdpDocuments(p); track $index){<li><a [href]="doc.url" target="_blank" rel="noopener">📄 {{doc.title}}</a></li>}
+                    </ul>
+                  </div>
+                  }
                 </div>
                 <div class="overview-features-col">
                   <h3 class="panel-heading">Key Features & Engineering</h3>
@@ -1528,6 +1544,16 @@
               </div>
               <p class="panel-sub">All technical dimensions and thermal performance metrics dynamically correspond to your selected configuration:</p>
 
+              @if(isV2(p)) {
+                <div class="dynamic-tech-summary">
+                  <h4>{{productTechnicalData(p)?.sectionTitle || 'Technical specifications'}}</h4>
+                  <div class="specs-table-wrapper">
+                    <table class="specs-table"><tbody>
+                      @for(row of pdpSpecRows(p); track $index) {<tr><th>{{row.label}}</th><td><strong>{{row.value}}</strong></td></tr>}
+                    </tbody></table>
+                  </div>
+                </div>
+              } @else {
               @if(productTechnicalData(p)?.enabled) {
                 <div class="dynamic-tech-summary">
                   <h4>{{productTechnicalData(p)?.sectionTitle || 'Technical specifications'}}</h4>
@@ -1630,6 +1656,7 @@
                   </tbody>
                 </table>
               </div>
+              }
               }
             </div>
           }
@@ -1801,7 +1828,7 @@
           }
 
           <!-- TAB 5: COMPATIBLE VALVES & ACCESSORIES -->
-          @if(activePdpTab() === 'valves') {
+          @if(activePdpTab() === 'valves' && pdpShow(p,'relatedTab')) {
             <div class="tab-panel valves-panel">
               <div class="valves-intro">
                 <h3 class="panel-heading">Recommended Thermostatic Radiator Valves (TRVs) & Kits</h3>

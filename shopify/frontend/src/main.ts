@@ -50,6 +50,7 @@ export interface ProductVariant {
   image?: string;
   discountPercent?: number;
   unlimitedStock?: boolean;
+  imageUrlsJson?: string;
 }
 
 export interface Product {
@@ -74,6 +75,7 @@ export interface Product {
   unlimitedStock?: boolean;
   documentsJson?: string;
   technicalDataJson?: string;
+  staticContentSlug?: string;
 }
 
 export interface Line {
@@ -3565,7 +3567,31 @@ export class App {
     }
   }
 
+  /** Product page gallery. Products saved in the admin product editor (version 2) show exactly
+   *  the photos chosen there; older products keep the automatic range photos. */
   galleryImages(p: Product): string[] {
+    const td = this.productTechnicalData(p);
+    if (!td || (td.version || 0) < 2) return this.legacyGalleryImages(p);
+    const list: string[] = [];
+    const add = (u?: string | null) => { const x = (u || '').trim(); if (x && !list.includes(x)) list.push(x); };
+    add(p.image);
+    (Array.isArray(td.gallery) ? td.gallery : []).forEach((u: string) => add(u));
+    const v = this.selected()?.id === p.id ? this.chosenVariant() : null;
+    if (v) { add(v.image); this.variantExtraImages(v).forEach(add); }
+    if (td.autoGallery) this.legacyGalleryImages(p).forEach(add);
+    (p.variants || []).forEach(x => add(x.image));
+    add(td.schematic?.imageUrl);
+    return list;
+  }
+
+  variantExtraImages(v: ProductVariant): string[] {
+    const raw = (v.imageUrlsJson || '').trim();
+    if (!raw) return [];
+    try { const j = JSON.parse(raw); if (Array.isArray(j)) return j.map(String).filter(Boolean); } catch { /* comma separated */ }
+    return raw.split(',').map(x => x.trim()).filter(Boolean);
+  }
+
+  legacyGalleryImages(p: Product): string[] {
     const name = (p.name || '').toUpperCase();
     const type = (p.type || '').toUpperCase();
     const list: string[] = [];
@@ -3798,7 +3824,7 @@ export class App {
     if (set.size === 0) {
       const selfHeight = this.extractHeightFromName(p);
       if (selfHeight) set.add(selfHeight);
-      else set.add(600);
+      else if (!this.isV2(p)) set.add(600); // products saved in the admin editor never get an invented height
     }
 
     return Array.from(set).sort((a, b) => a - b);
@@ -4012,7 +4038,101 @@ export class App {
   }
 
   currentEan(p: Product): string {
+    if (this.isV2(p)) return (this.chosenVariant()?.ean || '').trim();
     return this.chosenVariant()?.ean || `5055${String(p.id).padStart(3, '0')}00001`;
+  }
+
+  // ---- Values controlled from the admin product editor (technicalDataJson version 2) ----
+  static readonly LEGACY_BADGES = [
+    { icon: 'shield', text: 'industry-leading {warranty} year guarantee' },
+    { icon: 'gear', text: 'Superior 1.5mm steel' },
+    { icon: 'en442', text: 'EN442 Certified for peace of mind' },
+    { icon: 'clock', text: 'Quality assured - Tested to 10 bar' }
+  ];
+
+  isV2(p: Product): boolean {
+    return (this.productTechnicalData(p)?.version || 0) >= 2;
+  }
+
+  /** Whether an optional part of the product page is shown. Older products keep their previous behaviour. */
+  pdpShow(p: Product, key: string): boolean {
+    const td = this.productTechnicalData(p);
+    if (td && (td.version || 0) >= 2) return td.display?.[key] !== false;
+    switch (key) {
+      case 'valveBundle': { const c = p.category || ''; return c.includes('Radiator') || c.includes('Heating') || c.includes('Towel'); }
+      case 'colour': case 'availability': case 'leadTime': case 'documents': case 'buyingGuide': return false;
+      default: return true;
+    }
+  }
+
+  pdpBadges(p: Product): { icon: string; text: string }[] {
+    const td = this.productTechnicalData(p);
+    const list = td && (td.version || 0) >= 2 ? (Array.isArray(td.badges) ? td.badges : []) : App.LEGACY_BADGES;
+    const years = String(this.isV2(p) ? (this.chosenVariant()?.warrantyYears || p.warrantyYears || '') : (p.warrantyYears || 10));
+    return list
+      .filter((b: any) => (b?.text || '').trim() && (years || !String(b.text).includes('{warranty}')))
+      .map((b: any) => ({ icon: b.icon || 'check', text: String(b.text).replace(/\{warranty\}/g, years) }));
+  }
+
+  pdpPipeCentres(p: Product): string {
+    const td = this.productTechnicalData(p);
+    if (!td || (td.version || 0) < 2) return this.currentPipeCentres(p);
+    const rule = td.pipeCentres || { mode: 'hidden' };
+    if (rule.mode === 'fixed') return (rule.text || '').trim();
+    if (rule.mode !== 'offset') return '';
+    const w = Number(this.chosenVariant()?.widthMm) || 0;
+    if (!w) return '';
+    const off = Number(rule.offsetMm) || 0;
+    return `${w - off} mm (or ${w} mm with bottom tapping)`;
+  }
+
+  pdpColour(p: Product): string {
+    return (this.chosenVariant()?.colour || '').trim();
+  }
+
+  pdpAvailability(p: Product): string {
+    const raw = this.chosenVariant()?.availability || this.productTechnicalData(p)?.productAvailability || '';
+    const c = String(raw).toUpperCase().replace(/\s+/g, '_');
+    if (c === 'IN_STOCK' && this.isSelectedConfigurationOutOfStock(p)) return ''; // never contradict the stock line
+    const map: { [k: string]: string } = { IN_STOCK: 'In stock, ready to dispatch', LEAD_TIME: 'Made to order (lead time applies)', AVAILABLE_TO_ORDER: 'Available to order', MADE_TO_ORDER: 'Made to order', BACKORDER: 'On back order' };
+    return map[c] || String(raw);
+  }
+
+  pdpLeadTime(p: Product): string {
+    return (this.chosenVariant()?.leadTime || this.productTechnicalData(p)?.productLeadTime || '').trim();
+  }
+
+  pdpDocuments(p: Product): { title: string; url: string }[] {
+    try {
+      const list = p.documentsJson ? JSON.parse(p.documentsJson) : [];
+      return Array.isArray(list) ? list.filter((d: any) => (d?.url || '').trim()).map((d: any) => ({ title: d.title || 'Download', url: d.url })) : [];
+    } catch { return []; }
+  }
+
+  pdpSpecRows(p: Product): { label: string; value: string }[] {
+    const v = this.chosenVariant();
+    const td = this.productTechnicalData(p) || {};
+    const rows: { label: string; value: string }[] = [];
+    const add = (label: string, value: any) => { if (value !== null && value !== undefined && String(value).trim() !== '') rows.push({ label, value: String(value) }); };
+    add('Manufacturer / Brand', p.brand);
+    add('Product Code / SKU', this.currentSku(p));
+    if (this.pdpShow(p, 'ean')) add('Barcode (EAN-13)', this.currentEan(p));
+    add('Radiator Type / Convector Panel', v?.panel);
+    if (v?.heightMm) add('Height (H)', `${v.heightMm} mm`);
+    if (v?.widthMm) add('Width / Length (L)', `${v.widthMm} mm`);
+    if (v?.depthMm) add('Depth / Radiator Projection', `${v.depthMm} mm`);
+    add('Pipe Centres (tapping to tapping)', this.pdpPipeCentres(p));
+    if (this.pdpShow(p, 'installationRows')) {
+      add('Wall to Pipe Centres', this.currentWallToPipe(p));
+      if (v?.depthMm) add('Wall to Front Face Projection', `${Number(v.depthMm) + 35} mm`);
+    }
+    const watts = Number(v?.watts || 0), btu = Number(v?.btu || 0);
+    if (this.pdpShow(p, 'outputRows') && watts > 0) {
+      add('Thermal Output (@ ΔT 50°C)', `${watts.toLocaleString('en-GB')} Watts (${btu.toLocaleString('en-GB')} BTU/hr)`);
+      add('Thermal Output (@ ΔT 60°C)', `${Math.round(watts * 1.264).toLocaleString('en-GB')} Watts (${Math.round(btu * 1.264).toLocaleString('en-GB')} BTU/hr)`);
+    }
+    if (td.enabled !== false) (Array.isArray(td.specs) ? td.specs : []).forEach((s: any) => { if ((s?.label || '').trim() && (s?.value || '').trim()) rows.push({ label: s.label, value: s.value }); });
+    return rows;
   }
 
   currentPanel(p: Product): string {

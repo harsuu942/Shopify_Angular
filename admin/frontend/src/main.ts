@@ -11,8 +11,10 @@ interface ProductVariant{shippingWeightKg?:number|null;id?:number;ean:string;var
 interface Product{shippingWeightKg?:number|null;id?:number;sku:string;name:string;brand:string;category:string;description:string;priceMinor:number;costMinor?:number;stock:number;lowStockThreshold:number;discountPercent?:number;status:string;taxClass:string;shippingClass:string;imageUrl?:string;sourceUrl?:string;updatedAt?:string;syncStatus?:string;syncError?:string;lastSyncedAt?:string;variants:ProductVariant[];availability?:string;leadTime?:string;unlimitedStock?:boolean;staticContentId?:number;staticContentSlug?:string;documentsJson?:string;technicalDataJson?:string}
 interface TechnicalSpecItem{label:string;value:string;hint?:string}
 interface TechnicalFeature{title:string;description:string}
-interface TechnicalTemplate{id:string;name:string;specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string}}
-interface ProductTechnicalData{enabled:boolean;template:string;sectionTitle:string;overview:string;deliveryDetails:string;guaranteeDetails:string;relatedSkus:string;includedItems:string[];features:TechnicalFeature[];specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string};schematic:{imageUrl:string;displayWidth:number;displayHeight:number;alt:string;caption:string}}
+interface TechnicalBadge{icon:string;text:string}
+interface PipeCentresRule{mode:'offset'|'fixed'|'hidden';offsetMm:number;text:string}
+interface TechnicalTemplate{id:string;name:string;specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string};badges?:TechnicalBadge[];pipeCentres?:PipeCentresRule;display?:{[key:string]:boolean}}
+interface ProductTechnicalData{version?:number;autoGallery?:boolean;showGeneratedSchematic?:boolean;display:{[key:string]:boolean};badges:TechnicalBadge[];gallery:string[];pipeCentres:PipeCentresRule;productAvailability?:string;productLeadTime?:string;enabled:boolean;template:string;sectionTitle:string;overview:string;deliveryDetails:string;guaranteeDetails:string;relatedSkus:string;includedItems:string[];features:TechnicalFeature[];specs:TechnicalSpecItem[];dimensions:{height:string;width:string;depth:string;pipeCentres:string};schematic:{imageUrl:string;displayWidth:number;displayHeight:number;alt:string;caption:string}}
 interface User{name:string;email:string;role:string;superAdmin?:boolean;modules?:string[]}
 interface StaffRole{code:string;name:string;modules:string[];active:boolean}
 interface StaffAccount{id:number;name:string;email:string;role:string;active:boolean;superAdmin:boolean}
@@ -371,162 +373,454 @@ const authInterceptor=(req:any,next:any)=>{
   </section>
 </ng-template>
 
-@if(modal() && modal()!.type!=='purchaseOrder' && modal()!.type!=='purchaseOrderDetails' && modal()!.type!=='companySettings' && modal()!.type!=='shippingSettings'){<div class="modal-backdrop"><section class="modal" [class.document-edit-modal]="modal()!.type==='quote'" [class.product-modal]="modal()!.type==='product'" [class.product-detail-modal]="modal()!.type==='product'||modal()!.type==='productDetails'||modal()!.type==='mediaManager'||modal()!.type==='bulkProducts'||modal()!.type==='inquiryDetails'||modal()!.type==='quote'||modal()!.type==='navMenu'" (click)="$event.stopPropagation()"><header><div><p class="eyebrow">{{modal()!.kicker}}</p><h2>{{modal()!.title}}</h2></div><button (click)="closeModal()">×</button></header>
+@if(modal() && modal()!.type!=='purchaseOrder' && modal()!.type!=='purchaseOrderDetails' && modal()!.type!=='companySettings' && modal()!.type!=='shippingSettings'){<div class="modal-backdrop"><section class="modal" [class.document-edit-modal]="modal()!.type==='quote'" [class.product-modal]="modal()!.type==='product'" [class.product-studio-modal]="modal()!.type==='product'" [class.product-detail-modal]="modal()!.type==='product'||modal()!.type==='productDetails'||modal()!.type==='mediaManager'||modal()!.type==='bulkProducts'||modal()!.type==='inquiryDetails'||modal()!.type==='quote'||modal()!.type==='navMenu'" (click)="$event.stopPropagation()"><header><div><p class="eyebrow">{{modal()!.kicker}}</p><h2>{{modal()!.title}}</h2></div><button (click)="closeModal()">×</button></header>
  @if(modal()!.type==='productDetails'){<div class="product-detail-layout"><div class="product-detail-image">@if(productDraft.imageUrl){<img [src]="productDraft.imageUrl" [alt]="productDraft.name" referrerpolicy="no-referrer">}@else{<span>{{productDraft.name.charAt(0)}}</span>}</div><div class="product-detail-info"><div class="detail-heading"><div><small>{{productDraft.brand||'Unbranded'}}</small><h3>{{productDraft.name}}</h3></div><span class="status" [attr.data-status]="productDraft.status">{{pretty(productDraft.status)}}</span></div><dl class="detail-grid"><div><dt>SKU</dt><dd>{{productDraft.sku}}</dd></div><div><dt>Category</dt><dd>{{productDraft.category||'—'}}</dd></div><div><dt>Price</dt><dd>{{productDraft.priceMinor/100|currency:'GBP'}}</dd></div><div><dt>Discount / Price drop</dt><dd>Save {{productDraft.discountPercent!=null?productDraft.discountPercent:20}}% OFF</dd></div><div><dt>Stock</dt><dd>{{productDraft.stock}} units</dd></div><div><dt>Height (mm)</dt><dd>{{productHeightSummary(productDraft)}}</dd></div><div><dt>Width (mm)</dt><dd>{{productWidthSummary(productDraft)}}</dd></div><div><dt>Tax class</dt><dd>{{pretty(productDraft.taxClass)}}</dd></div><div><dt>Shipping</dt><dd>{{pretty(productDraft.shippingClass)}}</dd></div></dl>@if(productDraft.description){<div class="detail-description"><h4>Description</h4><p>{{productDraft.description}}</p></div>}@if(productDraft.variants && productDraft.variants.length){<div class="detail-description"><h4>Variants & Sizing ({{productDraft.variants.length}})</h4><div class="table-wrap" style="max-height:180px;overflow-y:auto"><table><thead><tr><th>SKU</th><th>Height</th><th>Width</th><th>Colour</th><th>Price</th><th>Discount</th><th>Stock</th></tr></thead><tbody>@for(v of productDraft.variants;track v.variantSku||v.ean){<tr><td><code>{{v.variantSku}}</code></td><td><strong>{{v.heightMm?v.heightMm+' mm':'—'}}</strong></td><td>{{v.widthMm?v.widthMm+' mm':'—'}}</td><td>{{v.colour||'Standard'}}</td><td>{{v.priceMinor/100|currency:'GBP'}}</td><td>{{v.discountPercent?v.discountPercent+'% OFF':'0%'}}</td><td>{{v.stock}}</td></tr>}</tbody></table></div></div>}<div class="detail-actions"><button type="button" class="secondary" (click)="openStock(productDraft.id)">↕ Adjust stock</button><button class="secondary sync-row-btn" [disabled]="syncingProductId()===productDraft.id" (click)="syncSingleProduct(productDraft)"><span [class.spin]="syncingProductId()===productDraft.id">⚡</span> Sync to Storefront</button><button class="primary" (click)="editProduct(productDraft)">Edit product</button><button type="button" class="danger-btn" (click)="deleteProduct(productDraft)">🗑 Delete product</button></div></div></div>}
- @if(modal()!.type==='product'){<form (ngSubmit)="saveProduct()" class="form-grid"><label>Default shipping weight (kg)<input name="shippingWeightKg" type="number" min="0" step="0.001" [(ngModel)]="productDraft.shippingWeightKg"></label>@if(productDraft.imageUrl){<div class="product-edit-preview full"><img [src]="productDraft.imageUrl" [alt]="productDraft.name" referrerpolicy="no-referrer"><div><strong>Current product image</strong><small>{{selectedImageName||'Uploaded or linked product image'}}</small></div></div>}<label>Product name *<input name="name" [(ngModel)]="productDraft.name" required></label><label>SKU *<input name="sku" [(ngModel)]="productDraft.sku" required></label><label>Brand<input name="brand" [(ngModel)]="productDraft.brand" list="productBrandOptions" placeholder="Select or type a brand" autocomplete="off"><datalist id="productBrandOptions">@for(b of productBrandOptions();track b){<option [value]="b"></option>}</datalist></label><label>Category{{productDraft.status==='PUBLISHED'?' *':''}}<select name="categorySelect" [ngModel]="newCategoryMode?'__new__':(productDraft.category||'')" (ngModelChange)="onProductCategorySelect($event)"><option value="">— Select category —</option>@for(c of productCategoryOptions();track c){<option [value]="c">{{c}}</option>}<option value="__new__">＋ Add new category…</option></select>@if(newCategoryMode){<input name="categoryNew" [(ngModel)]="productDraft.category" placeholder="Type the new category name" autocomplete="off">}<small class="field-hint">Required to publish. Uses the categories already in your catalogue and navigation.</small></label><label>Price (£) *<input name="price" type="number" min="0" step=".01" [(ngModel)]="productPrice" placeholder="0.00"></label><label>Discount (% Off)<input name="discountPercent" type="number" min="0" max="90" [(ngModel)]="productDraft.discountPercent" placeholder="0 (defaults to 0%)"><small class="field-hint">Calculates Was/RRP price and badge (e.g. Save 20%)</small></label><div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font-size:0.68rem;font-weight:700">Stock</span><label class="checkbox-inline" style="margin:0;font-size:0.68rem"><input type="checkbox" name="unlimitedStock" [(ngModel)]="productDraft.unlimitedStock"><span>Unlimited</span></label></div><input name="stock" type="number" min="0" [(ngModel)]="productDraft.stock" [disabled]="(productDraft.variants.length > 0) || !!productDraft.unlimitedStock" placeholder="0">@if(productDraft.variants.length){<small class="field-hint" style="color:#0284c7">Auto-calculated from {{productDraft.variants.length}} variant(s)</small>}</div><label>Availability<select name="availability" [(ngModel)]="productDraft.availability"><option value="IN_STOCK">In Stock (Ready to dispatch)</option><option value="AVAILABLE_TO_ORDER">Available to Order</option><option value="MADE_TO_ORDER">Made to Order</option><option value="BACKORDER">Backorder</option></select></label><label>Lead Time<input name="leadTime" [(ngModel)]="productDraft.leadTime" placeholder="e.g. 2-3 Working Days"></label><label>Publication Status<select name="status" [(ngModel)]="productDraft.status"><option value="PUBLISHED">PUBLISHED (Visible on Storefront)</option><option value="DRAFT">DRAFT (Admin Only / Inactive)</option></select><small class="field-hint">PUBLISHED products sync live to storefront; DRAFT products remain hidden.</small></label><label class="full">Assign Buying Guide / Sizing Spec Guide<select name="staticContentGuide" [(ngModel)]="productDraft.staticContentId" (change)="onStaticGuideSelected()"><option [ngValue]="null">-- None --</option>@for(c of contents();track c.id){<option [value]="c.id">{{c.title}} (/{{c.slug}})</option>}</select></label><div class="image-upload-field full"><span>Product primary image</span><div style="display:flex;gap:10px;align-items:center;margin-top:6px"><label class="upload-dropzone" [class.uploading]="uploadingImage()" style="flex:1;margin:0"><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" (change)="uploadProductImage($event)" [disabled]="uploadingImage()"><b>{{uploadingImage()?'Uploading image…':'Choose image file'}}</b><small>JPG, PNG, GIF or WebP · maximum 5 MB</small></label><button type="button" class="secondary" (click)="openMediaPicker('product')" style="white-space:nowrap;padding:16px 14px">🖼 Pick from Media Library</button></div></div><label class="full">Or use an image URL<input name="imageUrl" type="url" [(ngModel)]="productDraft.imageUrl" placeholder="https://example.com/product.jpg"></label><div class="full" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:16px;margin-top:6px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div><strong style="font-size:0.92rem;color:#0f172a">Product Technical Documents & Specifications</strong><small class="d-block text-muted" style="font-size:0.76rem">Attach PDF spec sheets, installation manuals, dimensional drawings, or warranty guides.</small></div><button type="button" class="secondary" (click)="addDocToProduct()" style="font-size:0.78rem;padding:6px 12px">＋ Add Document</button></div>@for(doc of productDocuments;track $index;let dIdx=$index){<div style="display:grid;grid-template-columns:1.5fr 2fr auto auto;gap:8px;align-items:center;margin-bottom:8px;padding:8px;background:#fff;border:1px solid #e2e8f0;border-radius:6px"><input [(ngModel)]="doc.title" [name]="'doc_title_'+dIdx" placeholder="Document Title (e.g. Installation Guide)" style="font-size:0.82rem;padding:6px 10px"><input [(ngModel)]="doc.url" [name]="'doc_url_'+dIdx" placeholder="PDF URL (/api/content/files/... or https://...)" style="font-size:0.82rem;padding:6px 10px"><label class="secondary" style="margin:0;padding:6px 10px;font-size:0.78rem;cursor:pointer;white-space:nowrap" [class.uploading]="uploadingDoc()"><input type="file" accept=".pdf,application/pdf" (change)="uploadDocFile($event, doc)" style="display:none" [disabled]="uploadingDoc()"><span>{{uploadingDoc()?'Uploading…':'📁 Upload PDF'}}</span></label><button type="button" class="delete-btn" (click)="removeDocFromProduct(dIdx)" style="padding:6px 10px;margin:0" title="Remove Document">✕</button></div>}@empty{<p class="muted" style="margin:0;font-size:0.82rem;font-style:italic">No documents attached yet. Click "＋ Add Document" to attach technical spec sheets or manuals.</p>}</div><section class="variant-editor full">
-  <div class="variant-head">
-    <div>
-      <strong style="font-size:1.02rem;color:#0f172a">Product Variants & Sizing Matrix</strong>
-      <small style="color:#64748b;font-size:0.78rem">Configure size variations, heat outputs, barcodes, and pricing. Main stock is auto-calculated from variant quantities.</small>
+ @if(modal()!.type==='product'){
+<div class="ps-shell" [class.ps-no-preview]="!psPreviewOpen()">
+  <div class="ps-toolbar">
+    <div class="ps-toolbar-left">
+      <label class="ps-status" id="ps-f-status">Status
+        <select [(ngModel)]="productDraft.status">
+          <option value="PUBLISHED">Published (visible on storefront)</option>
+          <option value="DRAFT">Draft (admin only)</option>
+        </select>
+      </label>
+      <div class="ps-checklist" aria-label="Page completeness">
+        @for(item of psCompleteness();track item.label){
+          <button type="button" class="ps-check" [class.done]="item.done" (click)="psGoTo(item.area,item.tab)" [title]="item.done?item.label+' added':'Add '+item.label.toLowerCase()">{{item.done?'✓':'○'}} {{item.label}}</button>
+        }
+      </div>
     </div>
-    <button type="button" class="primary" (click)="addVariant()" style="font-size:0.8rem;padding:8px 16px">＋ Add Variant</button>
+    <div class="ps-toolbar-right">
+      <button type="button" class="secondary" (click)="psPreviewOpen.set(!psPreviewOpen())">{{psPreviewOpen()?'Hide preview':'Show preview'}}</button>
+      <button type="button" class="secondary" (click)="closeModal()">Cancel</button>
+      <button type="button" class="primary" (click)="saveProduct()" [disabled]="saving()||uploadingImage()">{{saving()?'Saving & syncing…':'Save & sync to storefront'}}</button>
+    </div>
   </div>
-  @for(v of productDraft.variants;track $index;let vIdx=$index){
-    <div class="variant-card">
-      <div class="variant-card-header">
-        <div class="variant-card-title">
-          <span class="variant-badge">#{{vIdx + 1}}</span>
-          <strong style="font-size:0.9rem;color:#0f172a">{{v.variantSku || 'New Variant'}}</strong>
-          @if(v.colour){<span class="variant-pill">{{v.colour}}</span>}
-          @if(v.heightMm && v.widthMm){<span class="variant-pill-dims">{{v.heightMm}}×{{v.widthMm}} mm</span>}
-          @if(v.priceMinor){<span class="variant-pill-price">£{{(v.priceMinor/100)|number:'1.2-2'}}</span>}@if(v.discountPercent){<span class="variant-pill" style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;font-weight:700">Save {{v.discountPercent}}%</span>}
+
+  <div class="ps-body">
+    <!-- ================= EDITOR (same order as the product page) ================= -->
+    <div class="ps-editor">
+      <p class="ps-intro">Sections follow the product page from top to bottom. <span class="ps-where">📍</span> tells you where each value appears. Click any part of the preview to jump to its field.</p>
+
+      <!-- 1. GALLERY -->
+      <section class="ps-card" id="ps-f-gallery" (focusin)="psFocus('gallery')" [class.ps-on]="psActive()==='gallery'">
+        <header class="ps-card-head"><h3><span class="ps-num">1</span>Image gallery</h3><span class="ps-where">📍 Left column: main photo and thumbnails</span></header>
+        <div class="ps-main-image">
+          <div class="ps-thumb-lg">@if(productDraft.imageUrl){<img [src]="productDraft.imageUrl" alt="" referrerpolicy="no-referrer">}@else{<span>No image</span>}</div>
+          <div class="ps-grow">
+            <strong class="ps-label">Main image</strong><small class="ps-hint">First photo customers see, also used in category listings and the basket.</small>
+            <div class="ps-row">
+              <label class="ps-upload" [class.uploading]="uploadingImage()"><input type="file" accept="image/jpeg,image/png,image/gif,image/webp" (change)="uploadProductImage($event)" [disabled]="uploadingImage()"><span>{{uploadingImage()?'Uploading…':'Upload image'}}</span></label>
+              <button type="button" class="secondary" (click)="openMediaPicker('product')">Pick from media library</button>
+            </div>
+            <input type="url" [(ngModel)]="productDraft.imageUrl" placeholder="…or paste an image URL">
+          </div>
         </div>
-        <button type="button" class="variant-remove-btn" (click)="removeVariant(vIdx)" title="Remove Variant">✕ Remove</button>
+        <div class="ps-subhead"><strong class="ps-label">More photos</strong><small class="ps-hint">Shown as thumbnails after the main image, in this order. Variant photos are added automatically for the selected size.</small></div>
+        <div class="ps-gallery-grid">
+          @for(url of productTechnicalData.gallery;track $index;let i=$index){
+            <figure class="ps-gallery-item"><img [src]="url" alt="" referrerpolicy="no-referrer">
+              <figcaption><button type="button" (click)="moveItem(productTechnicalData.gallery,i,-1)" [disabled]="i===0" title="Move left">←</button><span>{{i+2}}</span><button type="button" (click)="moveItem(productTechnicalData.gallery,i,1)" [disabled]="i===productTechnicalData.gallery.length-1" title="Move right">→</button><button type="button" class="ps-x" (click)="productTechnicalData.gallery.splice(i,1)" title="Remove">✕</button></figcaption>
+            </figure>
+          }
+          <label class="ps-gallery-add" [class.uploading]="uploadingImage()"><input type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" (change)="uploadGalleryImage($event)" [disabled]="uploadingImage()"><span>＋</span><small>Upload photos</small></label>
+          <button type="button" class="ps-gallery-add" (click)="openMediaPicker('productGallery')"><span>🖼</span><small>From library</small></button>
+        </div>
+        <div class="ps-row"><input [(ngModel)]="psGalleryUrl" placeholder="Paste an image URL" (keydown.enter)="$event.preventDefault();psAddGalleryUrl()"><button type="button" class="secondary" (click)="psAddGalleryUrl()" [disabled]="!psGalleryUrl.trim()">Add URL</button></div>
+        @if(productTechnicalData.autoGallery!==undefined){
+          <label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.autoGallery"><span>Also show the automatic range photos</span></label>
+          <small class="ps-hint">This older product currently gets extra photos that the storefront picks from the product name. Untick to show only the photos listed above.</small>
+        }
+      </section>
+
+      <!-- 2. TITLE & IDENTITY -->
+      <section class="ps-card" id="ps-f-name" (focusin)="psFocus('name')" [class.ps-on]="psActive()==='name'||psActive()==='brand'||psActive()==='category'">
+        <header class="ps-card-head"><h3><span class="ps-num">2</span>Title, brand &amp; category</h3><span class="ps-where">📍 Top of the right column</span></header>
+        <div class="ps-grid-2">
+          <label id="ps-f-brand" (focusin)="psFocus('brand')">Brand<span class="ps-where">📍 Small label above the title</span>
+            <input [(ngModel)]="productDraft.brand" list="productBrandOptions" placeholder="Select or type a brand" autocomplete="off">
+            <datalist id="productBrandOptions">@for(b of productBrandOptions();track b){<option [value]="b"></option>}</datalist>
+          </label>
+          <label id="ps-f-category" (focusin)="psFocus('category')">Category{{productDraft.status==='PUBLISHED'?' *':''}}<span class="ps-where">📍 Breadcrumb and category menus</span>
+            <select [ngModel]="newCategoryMode?'__new__':(productDraft.category||'')" (ngModelChange)="onProductCategorySelect($event)">
+              <option value="">— Select category —</option>@for(c of productCategoryOptions();track c){<option [value]="c">{{c}}</option>}<option value="__new__">＋ Add new category…</option>
+            </select>
+            @if(newCategoryMode){<input [(ngModel)]="productDraft.category" placeholder="Type the new category name" autocomplete="off">}
+          </label>
+          <label class="ps-span-2" (focusin)="psFocus('name')">Product name *<span class="ps-where">📍 Page title (H1), breadcrumb and browser tab</span>
+            <input [(ngModel)]="productDraft.name" required placeholder="e.g. Compact 4 DF Double Convector Radiator 600mm">
+          </label>
+          <label id="ps-f-sku" (focusin)="psFocus('sku')">Base SKU *<span class="ps-where">📍 "Product Code" when the product has no variants</span>
+            <input [(ngModel)]="productDraft.sku" required placeholder="e.g. C4-DF-600">
+          </label>
+        </div>
+      </section>
+
+      <!-- 3. PRICE -->
+      <section class="ps-card" id="ps-f-price" (focusin)="psFocus('price')" [class.ps-on]="psActive()==='price'||psActive()==='guide'">
+        <header class="ps-card-head"><h3><span class="ps-num">3</span>Price &amp; discount</h3><span class="ps-where">📍 Price panel under the title</span></header>
+        <div class="ps-grid-3">
+          <label>Price inc. VAT (£) *<input type="number" min="0" step=".01" [(ngModel)]="productPrice" placeholder="0.00"><small class="ps-hint">Used when the product has no variants, or a variant has no price.</small></label>
+          <label>Discount (% off)<input type="number" min="0" max="90" [(ngModel)]="productDraft.discountPercent" placeholder="0"><small class="ps-hint">Shows the "Save x%" badges and the Was / RRP price. A variant's own discount overrides this.</small></label>
+          <div class="ps-price-calc">
+            <span>Customers see</span>
+            <strong>{{psPrice()|currency:'GBP'}}</strong>
+            <small>{{(psPrice()/1.2)|currency:'GBP'}} ex. VAT</small>
+            @if(psWas()>psPrice()){<small>Was {{psWas()|currency:'GBP'}} · You save {{(psWas()-psPrice())|currency:'GBP'}}</small>}
+          </div>
+        </div>
+        <div class="ps-inline-field" id="ps-f-guide" (focusin)="psFocus('guide')">
+          <label class="ps-grow">Buying guide / sizing guide<span class="ps-where">📍 Link under the price</span>
+            <select [(ngModel)]="productDraft.staticContentId" (change)="onStaticGuideSelected()">
+              <option [ngValue]="null">— None —</option>@for(c of contents();track c.id){<option [ngValue]="c.id">{{c.title}} (/{{c.slug}})</option>}
+            </select>
+          </label>
+          <label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['buyingGuide']"><span>Show on storefront</span></label>
+        </div>
+      </section>
+
+      <!-- 4. VARIANTS -->
+      <section class="ps-card" id="ps-f-variants" (focusin)="psFocus('variants')" [class.ps-on]="psActive()==='variants'||psActive()==='pipe'">
+        <header class="ps-card-head">
+          <h3><span class="ps-num">4</span>Configure your product (sizes &amp; options)</h3>
+          <button type="button" class="primary ps-small" (click)="addVariant();psSelectVariant(productDraft.variants.length-1)">＋ Add variant</button>
+        </header>
+        <p class="ps-hint ps-block">📍 The <b>Height</b> and <b>Width</b> buttons are built from these rows. The row a customer picks sets the product code, EAN, price, BTU/Watts, stock, colour and photos. Click <b>Preview</b> on a row to see it on the right.</p>
+        @for(v of productDraft.variants;track $index;let vIdx=$index){
+          <div class="ps-variant" [class.selected]="psVariantIndex()===vIdx" (focusin)="psSelectVariant(vIdx)">
+            <div class="ps-variant-head">
+              <span class="ps-variant-no">#{{vIdx+1}}</span>
+              <strong>{{v.variantSku||'New variant'}}</strong>
+              @if(v.heightMm||v.widthMm){<span class="ps-pill">{{v.heightMm||'?'}} × {{v.widthMm||'?'}} mm</span>}
+              @if(v.priceMinor){<span class="ps-pill">{{(v.priceMinor/100)|currency:'GBP'}}</span>}
+              <span class="ps-pill" [class.ps-pill-red]="!v.unlimitedStock&&!(v.stock>0)">{{v.unlimitedStock?'Unlimited':(v.stock>0?v.stock+' in stock':'Out of stock')}}</span>
+              <span class="ps-grow"></span>
+              <button type="button" class="secondary ps-small" (click)="psSelectVariant(vIdx)" [disabled]="psVariantIndex()===vIdx">{{psVariantIndex()===vIdx?'Previewing':'Preview'}}</button>
+              <button type="button" class="delete-btn ps-small" (click)="removeVariant(vIdx);psSelectVariant(0)">Remove</button>
+            </div>
+            <div class="ps-variant-grid">
+              <label>Variant SKU *<span class="ps-where">📍 Product Code</span><input [(ngModel)]="v.variantSku" required placeholder="e.g. C4-DF-600-800"></label>
+              <label>EAN / barcode<span class="ps-where">📍 Next to Product Code</span><input [(ngModel)]="v.ean" inputmode="numeric" placeholder="Optional, 13 digits"></label>
+              <label>Height (mm)<span class="ps-where">📍 Height buttons</span><input type="number" [(ngModel)]="v.heightMm" placeholder="600"></label>
+              <label>Width (mm)<span class="ps-where">📍 Width buttons</span><input type="number" [(ngModel)]="v.widthMm" placeholder="1000"></label>
+              <label>Depth (mm)<span class="ps-where">📍 Specifications tab</span><input type="number" [(ngModel)]="v.depthMm" placeholder="102"></label>
+              <label>Panel type<span class="ps-where">📍 Specifications tab</span><input [(ngModel)]="v.panel" placeholder="Type 22 (Double Convector)"></label>
+              <label>Watts<span class="ps-where">📍 Quick specs strip</span><input type="number" [(ngModel)]="v.watts" placeholder="1250"></label>
+              <label>BTU<span class="ps-where">📍 Quick specs strip</span><input type="number" [(ngModel)]="v.btu" placeholder="4265"></label>
+              <label>Colour / finish<span class="ps-where">📍 Configure box</span><input [(ngModel)]="v.colour" placeholder="e.g. Gloss White"></label>
+              <label>Price inc. VAT (£) *<span class="ps-where">📍 Price panel</span><input type="number" step=".01" [ngModel]="v.priceMinor/100" (ngModelChange)="v.priceMinor=toMinor($event)" placeholder="0.00"></label>
+              <label>Discount (% off)<span class="ps-where">📍 Save badge</span><input type="number" min="0" max="90" [(ngModel)]="v.discountPercent" placeholder="0"></label>
+              <label>Warranty (years)<span class="ps-where">📍 Guarantee badge</span><input type="number" [(ngModel)]="v.warrantyYears" placeholder="10"></label>
+              <div class="ps-field">Stock<span class="ps-where">📍 Stock line, basket button</span>
+                <div class="ps-row"><input type="number" min="0" [(ngModel)]="v.stock" (input)="onVariantStockChange()" [disabled]="!!v.unlimitedStock" placeholder="0"><label class="ps-toggle"><input type="checkbox" [(ngModel)]="v.unlimitedStock" (change)="onVariantStockChange()"><span>Unlimited</span></label></div>
+              </div>
+              <label>Availability<span class="ps-where">📍 Stock line</span>
+                <select [(ngModel)]="v.availability">
+                  <option value="IN_STOCK">In stock (ready to dispatch)</option>
+                  <option value="LEAD TIME">Lead time (standard)</option>
+                  <option value="AVAILABLE_TO_ORDER">Available to order</option>
+                  <option value="MADE_TO_ORDER">Made to order</option>
+                  <option value="BACKORDER">Back order</option>
+                  @if(v.availability&&!psAvailabilityCodes.includes(v.availability)){<option [value]="v.availability">{{v.availability}} (imported value)</option>}
+                </select>
+              </label>
+              <label>Lead time<span class="ps-where">📍 Stock line</span><input [(ngModel)]="v.leadTime" placeholder="e.g. 2-3 working days"></label>
+              <label>Shipping weight (kg)<span class="ps-where">🔒 Admin only (delivery charges)</span><input type="number" min="0" step="0.001" [(ngModel)]="v.shippingWeightKg" placeholder="Use product weight"></label>
+            </div>
+            <div class="ps-variant-images">
+              @if(v.imageUrl){<img [src]="v.imageUrl" alt="" referrerpolicy="no-referrer">}
+              <label class="ps-grow">Variant photo<span class="ps-where">📍 Main photo when this size is picked</span><input [(ngModel)]="v.imageUrl" placeholder="/api/product-images/… or https://…"></label>
+              <label class="ps-grow">Extra variant photos (comma-separated)<span class="ps-where">📍 Thumbnails for this size</span><input [(ngModel)]="v.imageUrlsJson" placeholder="https://…, https://…"></label>
+              <button type="button" class="secondary ps-small" (click)="openMediaPicker('variant', v)">Pick media</button>
+            </div>
+          </div>
+        }@empty{
+          <div class="ps-empty">No variants yet. Without variants the page shows the base SKU, main price and stock, and no size buttons. <button type="button" class="primary ps-small" (click)="addVariant()">＋ Add first variant</button></div>
+        }
+        <div class="ps-subcard" id="ps-f-pipe" (focusin)="psFocus('pipe')">
+          <strong class="ps-label">Pipe centres</strong><span class="ps-where">📍 Quick specs strip and Specifications tab</span>
+          <div class="ps-row">
+            <select [(ngModel)]="productTechnicalData.pipeCentres.mode">
+              <option value="offset">Width minus a fixed amount</option>
+              <option value="fixed">Same text for every size</option>
+              <option value="hidden">Don't show</option>
+            </select>
+            @if(productTechnicalData.pipeCentres.mode==='offset'){<label class="ps-inline">Width minus <input type="number" min="0" [(ngModel)]="productTechnicalData.pipeCentres.offsetMm" style="width:80px"> mm</label>}
+            @if(productTechnicalData.pipeCentres.mode==='fixed'){<input [(ngModel)]="productTechnicalData.pipeCentres.text" placeholder="e.g. 910 mm">}
+          </div>
+          @if(psPipeCentres()){<small class="ps-hint">For the previewed size: {{psPipeCentres()}}</small>}
+        </div>
+        <div class="ps-toggle-row">
+          <label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['ean']"><span>Show EAN</span></label>
+          <label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['colour']"><span>Show colour / finish</span></label>
+          <label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['outputRows']"><span>Show BTU / Watts</span></label>
+        </div>
+      </section>
+
+      <!-- 5. TRUST BADGES -->
+      <section class="ps-card" id="ps-f-badges" (focusin)="psFocus('badges')" [class.ps-on]="psActive()==='badges'">
+        <header class="ps-card-head"><h3><span class="ps-num">5</span>Trust badges</h3><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['badges']"><span>Show on storefront</span></label></header>
+        <p class="ps-hint ps-block">📍 Row of round icons above Add to Basket (up to 4). Type <code>{{'{'}}warranty{{'}'}}</code> to insert the selected variant's warranty years.</p>
+        @for(b of productTechnicalData.badges;track $index;let i=$index){
+          <div class="ps-badge-row">
+            <select [(ngModel)]="b.icon">@for(ic of psBadgeIcons;track ic.id){<option [value]="ic.id">{{ic.label}}</option>}</select>
+            <input [(ngModel)]="b.text" placeholder="Badge text" maxlength="60">
+            <button type="button" class="secondary ps-small" (click)="moveItem(productTechnicalData.badges,i,-1)" [disabled]="i===0">↑</button>
+            <button type="button" class="secondary ps-small" (click)="moveItem(productTechnicalData.badges,i,1)" [disabled]="i===productTechnicalData.badges.length-1">↓</button>
+            <button type="button" class="delete-btn ps-small" (click)="productTechnicalData.badges.splice(i,1)">✕</button>
+          </div>
+        }
+        @if(!psWarranty()&&productTechnicalData.badges.some(x=>(x.text||'').includes('{warranty}'))){<small class="ps-hint ps-warn">A badge uses the warranty, but the previewed variant has no warranty years, so that badge is hidden. Set Warranty (years) on the variant.</small>}
+        @if(productTechnicalData.badges.length<4){<button type="button" class="secondary ps-small" (click)="productTechnicalData.badges.push({icon:'check',text:''})">＋ Add badge</button>}
+      </section>
+
+      <!-- 6. STOCK & DELIVERY -->
+      <section class="ps-card" id="ps-f-stock" (focusin)="psFocus('stock')" [class.ps-on]="psActive()==='stock'">
+        <header class="ps-card-head"><h3><span class="ps-num">6</span>Stock &amp; dispatch</h3><span class="ps-where">📍 Stock line under Add to Basket</span></header>
+        <div class="ps-grid-3">
+          <div class="ps-field">Stock
+            <div class="ps-row"><input type="number" min="0" [(ngModel)]="productDraft.stock" [disabled]="(productDraft.variants.length>0)||!!productDraft.unlimitedStock" placeholder="0"><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productDraft.unlimitedStock"><span>Unlimited</span></label></div>
+            @if(productDraft.variants.length){<small class="ps-hint">Total of {{productDraft.variants.length}} variant(s), set per variant above.</small>}
+          </div>
+          <label>Availability<small class="ps-hint">Used when a variant has none.</small>
+            <select [(ngModel)]="productDraft.availability">
+              <option value="IN_STOCK">In stock (ready to dispatch)</option>
+              <option value="AVAILABLE_TO_ORDER">Available to order</option>
+              <option value="MADE_TO_ORDER">Made to order</option>
+              <option value="BACKORDER">Back order</option>
+              @if(productDraft.availability&&!psAvailabilityCodes.includes(productDraft.availability)){<option [value]="productDraft.availability">{{productDraft.availability}} (imported value)</option>}
+            </select>
+          </label>
+          <label>Lead time<small class="ps-hint">Used when a variant has none.</small><input [(ngModel)]="productDraft.leadTime" placeholder="e.g. 2-3 working days"></label>
+          <label>Default shipping weight (kg)<span class="ps-where">🔒 Admin only</span><input type="number" min="0" step="0.001" [(ngModel)]="productDraft.shippingWeightKg"></label>
+        </div>
+        <div class="ps-toggle-row">
+          <label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['availability']"><span>Show availability</span></label>
+          <label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['leadTime']"><span>Show lead time</span></label>
+        </div>
+      </section>
+
+      <!-- 7. VALVE OFFER -->
+      <section class="ps-card" id="ps-f-bundle" (focusin)="psFocus('bundle')" [class.ps-on]="psActive()==='bundle'">
+        <header class="ps-card-head"><h3><span class="ps-num">7</span>Matching valves offer</h3><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['valveBundle']"><span>Show on storefront</span></label></header>
+        <p class="ps-hint ps-block">📍 Box under the configurator: "Pair with Matching Chrome Angled TRV Valves". The wording and price of this box are the same on every product. Turn it off for products that don't take radiator valves.</p>
+      </section>
+
+      <!-- 8. TABS -->
+      <section class="ps-card" id="ps-f-tabs" [class.ps-on]="psActive().startsWith('tab')">
+        <header class="ps-card-head"><h3><span class="ps-num">8</span>Product information tabs</h3><span class="ps-where">📍 Tabs under the product</span></header>
+        <div class="ps-tabbar" role="tablist">
+          @for(t of psTabs;track t.id){<button type="button" role="tab" [class.active]="psTab()===t.id" (click)="psTab.set(t.id)">{{t.label}}</button>}
+        </div>
+
+        @if(psTab()==='overview'){
+          <div class="ps-tab-panel">
+            <label id="ps-f-description" (focusin)="psFocus('description')">Description<span class="ps-where">📍 First paragraph of the Overview tab</span><textarea rows="4" [(ngModel)]="productDraft.description"></textarea></label>
+            <label id="ps-f-overview" (focusin)="psFocus('overview')">More detail (optional)<span class="ps-where">📍 Second paragraph of the Overview tab</span><textarea rows="3" [(ngModel)]="productTechnicalData.overview" placeholder="Use, benefits and anything specific to this product"></textarea></label>
+            <div class="ps-list-block" id="ps-f-included" (focusin)="psFocus('included')">
+              <div class="ps-list-head"><strong class="ps-label">Included in the box</strong><span class="ps-where">📍 Overview tab checklist</span><button type="button" class="secondary ps-small" (click)="productTechnicalData.includedItems.push('')">＋ Add item</button></div>
+              @for(item of productTechnicalData.includedItems;track $index;let i=$index){<div class="ps-row"><input [(ngModel)]="productTechnicalData.includedItems[i]" placeholder="e.g. Wall brackets"><button type="button" class="delete-btn ps-small" (click)="productTechnicalData.includedItems.splice(i,1)">✕</button></div>}
+            </div>
+            <div class="ps-list-block" id="ps-f-features" (focusin)="psFocus('features')">
+              <div class="ps-list-head"><strong class="ps-label">Key features</strong><span class="ps-where">📍 Feature cards on the right of the Overview tab</span><button type="button" class="secondary ps-small" (click)="productTechnicalData.features.push({title:'',description:''})">＋ Add feature</button></div>
+              @for(f of productTechnicalData.features;track $index;let i=$index){<div class="ps-row"><input [(ngModel)]="f.title" placeholder="Title" style="flex:0 0 32%"><input [(ngModel)]="f.description" placeholder="Description"><button type="button" class="secondary ps-small" (click)="moveItem(productTechnicalData.features,i,-1)" [disabled]="i===0">↑</button><button type="button" class="delete-btn ps-small" (click)="productTechnicalData.features.splice(i,1)">✕</button></div>}
+            </div>
+            <div class="ps-list-block" id="ps-f-documents" (focusin)="psFocus('documents')">
+              <div class="ps-list-head"><strong class="ps-label">Downloads (PDF)</strong><span class="ps-where">📍 Downloads list in the Overview tab</span><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['documents']"><span>Show</span></label><button type="button" class="secondary ps-small" (click)="addDocToProduct()">＋ Add document</button></div>
+              @for(doc of productDocuments;track $index;let dIdx=$index){<div class="ps-row"><input [(ngModel)]="doc.title" placeholder="Title, e.g. Installation guide" style="flex:0 0 32%"><input [(ngModel)]="doc.url" placeholder="PDF URL"><label class="secondary ps-small ps-upload-inline"><input type="file" accept=".pdf,application/pdf" (change)="uploadDocFile($event, doc)" [disabled]="uploadingDoc()"><span>{{uploadingDoc()?'Uploading…':'Upload PDF'}}</span></label><button type="button" class="delete-btn ps-small" (click)="removeDocFromProduct(dIdx)">✕</button></div>}
+            </div>
+          </div>
+        }
+
+        @if(psTab()==='specs'){
+          <div class="ps-tab-panel">
+            <div class="ps-grid-2">
+              <label>Start from a template<select [(ngModel)]="productTechnicalData.template" (change)="applyTechnicalTemplate()">@for(template of technicalTemplates();track template.id){<option [value]="template.id">{{template.name}}</option>}<option value="custom">Custom / keep current rows</option></select><small class="ps-hint">Fills in spec rows, badges, pipe centres and section switches. You can then edit anything for this product.</small></label>
+              <label>Section heading<input [(ngModel)]="productTechnicalData.sectionTitle" placeholder="Technical specifications"></label>
+            </div>
+            <div class="ps-row ps-template-actions">
+              <button type="button" class="secondary ps-small" (click)="templateCreatorOpen.set(!templateCreatorOpen())">Save these rows as a new template</button>
+              @if(isCustomTechnicalTemplate()){<button type="button" class="delete-btn ps-small" (click)="deleteCurrentTechnicalTemplate()">Delete selected template</button>}
+            </div>
+            @if(templateCreatorOpen()){<div class="ps-row"><input [(ngModel)]="technicalTemplateName" placeholder="Template name, e.g. Electric towel rail"><button type="button" class="primary ps-small" [disabled]="!technicalTemplateName.trim()" (click)="saveCurrentTechnicalTemplate()">Save template</button></div>}
+            <div class="ps-auto-rows">
+              <strong class="ps-label">Rows filled in automatically</strong>
+              <small class="ps-hint">From the brand, the selected variant and the pipe-centre rule. Edit those fields to change these.</small>
+              <ul>
+                <li>Manufacturer / Brand · Product code · EAN · Panel type · Height · Width · Depth · Pipe centres</li>
+                <li><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['outputRows']"><span>Heat output at ΔT50 (from variant Watts/BTU)</span></label></li>
+                <li><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['installationRows']"><span>Wall-to-pipe and wall-to-front-face (calculated from panel type and depth)</span></label></li>
+              </ul>
+            </div>
+            <div class="ps-list-block" id="ps-f-specs" (focusin)="psFocus('specs')">
+              <div class="ps-list-head"><strong class="ps-label">Your specification rows</strong><span class="ps-where">📍 Specifications tab table, after the automatic rows</span><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.enabled"><span>Show</span></label><button type="button" class="secondary ps-small" (click)="addTechnicalSpec()">＋ Add row</button></div>
+              @for(spec of productTechnicalData.specs;track $index;let i=$index){<div class="ps-row"><input [(ngModel)]="spec.label" placeholder="Name, e.g. Material" style="flex:0 0 36%"><input [(ngModel)]="spec.value" [placeholder]="spec.hint?('e.g. '+spec.hint):'Value'"><button type="button" class="secondary ps-small" (click)="moveItem(productTechnicalData.specs,i,-1)" [disabled]="i===0">↑</button><button type="button" class="secondary ps-small" (click)="moveItem(productTechnicalData.specs,i,1)" [disabled]="i===productTechnicalData.specs.length-1">↓</button><button type="button" class="delete-btn ps-small" (click)="removeTechnicalSpec(i)">✕</button></div>}
+            </div>
+          </div>
+        }
+
+        @if(psTab()==='diagram'){
+          <div class="ps-tab-panel" id="ps-f-schematic" (focusin)="psFocus('schematic')">
+            <p class="ps-hint ps-block">📍 Dimensions &amp; Schematic tab, and the last gallery thumbnail. Height, width and depth figures come from the variants.</p>
+            <div class="ps-row">
+              <label class="ps-upload"><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" (change)="uploadTechnicalImage($event)" [disabled]="uploadingTechnicalImage()"><span>{{uploadingTechnicalImage()?'Uploading…':'Upload drawing'}}</span></label>
+              <button type="button" class="secondary" (click)="openMediaPicker('technicalSchematic')">Pick from media library</button>
+              @if(productTechnicalData.schematic.imageUrl){<button type="button" class="delete-btn ps-small" (click)="productTechnicalData.schematic.imageUrl=''">Remove drawing</button>}
+            </div>
+            <div class="ps-grid-2">
+              <label class="ps-span-2">Drawing URL<input [(ngModel)]="productTechnicalData.schematic.imageUrl" placeholder="/api/product-images/drawing.png"></label>
+              <label>Caption<input [(ngModel)]="productTechnicalData.schematic.caption"></label>
+              <label>Image description (for screen readers)<input [(ngModel)]="productTechnicalData.schematic.alt"></label>
+              <label>Display width (px)<input type="number" min="240" max="1800" [(ngModel)]="productTechnicalData.schematic.displayWidth"></label>
+              <label>Display height (px)<input type="number" min="180" max="1400" [(ngModel)]="productTechnicalData.schematic.displayHeight"></label>
+            </div>
+          </div>
+        }
+
+        @if(psTab()==='delivery'){
+          <div class="ps-tab-panel">
+            <label id="ps-f-delivery" (focusin)="psFocus('delivery')">Delivery details<span class="ps-where">📍 "Secure UK Courier Delivery" card</span><textarea rows="3" [(ngModel)]="productTechnicalData.deliveryDetails" placeholder="Leave empty for: Delivery is available in England and Wales. See the basket for current charges."></textarea></label>
+            <label id="ps-f-guarantee" (focusin)="psFocus('guarantee')">Guarantee details<span class="ps-where">📍 "Manufacturer Guarantee" card</span><textarea rows="3" [(ngModel)]="productTechnicalData.guaranteeDetails" placeholder="Leave empty for: Contact us for the guarantee terms for this product."></textarea></label>
+            <p class="ps-hint">The 30-day returns card is the same on every product.</p>
+          </div>
+        }
+
+        @if(psTab()==='valves'){
+          <div class="ps-tab-panel" id="ps-f-related" (focusin)="psFocus('related')">
+            <div class="ps-list-head"><strong class="ps-label">Compatible products</strong><span class="ps-where">📍 "Compatible Valves &amp; Kits" tab</span><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display['relatedTab']"><span>Show tab</span></label></div>
+            <div class="ps-chips">
+              @for(sku of psRelatedSkus();track sku){<span class="ps-chip" [class.ps-chip-warn]="!psRelatedProduct(sku)" [title]="psRelatedProduct(sku)?.name||'Not found in the catalogue, so it will not show'">{{sku}}@if(psRelatedProduct(sku)){<small> · {{psRelatedProduct(sku)?.name}}</small>}@else{<small> · not found</small>}<button type="button" (click)="psRemoveRelated(sku)">✕</button></span>}
+              @empty{<small class="ps-hint">No compatible products yet.</small>}
+            </div>
+            <div class="ps-related-search">
+              <input [(ngModel)]="psRelatedSearch" placeholder="Search products by name or SKU to add">
+              @if(psRelatedOptions().length){<div class="ps-related-results">@for(o of psRelatedOptions();track o.sku){<button type="button" (click)="psAddRelated(o.sku)"><strong>{{o.sku}}</strong> {{o.name}}</button>}</div>}
+            </div>
+          </div>
+        }
+
+        @if(psTab()==='reviews'){
+          <div class="ps-tab-panel"><p class="ps-hint ps-block">Reviews are written by customers. Approve or remove them in <b>Reviews</b> in the side menu.</p></div>
+        }
+      </section>
+
+      <!-- 9. VISIBILITY SUMMARY -->
+      <section class="ps-card" id="ps-f-display" (focusin)="psFocus('display')" [class.ps-on]="psActive()==='display'">
+        <header class="ps-card-head"><h3><span class="ps-num">9</span>What shows on the storefront</h3></header>
+        <p class="ps-hint ps-block">Every optional part of the page in one place. Untick to hide it for this product only; the value stays saved in admin.</p>
+        <table class="ps-display-table"><tbody>
+          @for(o of psDisplayOptions;track o.key){<tr><td><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.display[o.key]"><span>{{o.label}}</span></label></td><td class="ps-where">📍 {{o.where}}</td></tr>}
+          <tr><td><label class="ps-toggle"><input type="checkbox" [(ngModel)]="productTechnicalData.enabled"><span>Your specification rows</span></label></td><td class="ps-where">📍 Specifications tab</td></tr>
+        </tbody></table>
+      </section>
+    </div>
+
+    <!-- ================= LIVE PREVIEW ================= -->
+    @if(psPreviewOpen()){
+    <div class="ps-preview" role="complementary" aria-label="Live storefront preview">
+      <div class="ps-preview-head">
+        <div><strong>Live preview</strong><small>Product page as customers will see it. Click any part to edit it.</small></div>
+        @if(productDraft.variants.length>1){<select [ngModel]="psVariantIndex()" (ngModelChange)="psSelectVariant(+$event)" aria-label="Variant to preview">@for(v of productDraft.variants;track $index;let i=$index){<option [ngValue]="i">{{v.variantSku||'Variant '+(i+1)}}</option>}</select>}
       </div>
-
-      <div class="variant-card-body">
-        <!-- 1. Identification & Finish -->
-        <div class="variant-subgroup">
-          <div class="variant-subgroup-title">Identification & Finish</div>
-          <div class="variant-grid-4">
-            <label class="variant-field">
-              <span>EAN / Barcode <small>(optional)</small></span>
-              <input name="variantEan_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.ean" inputmode="numeric" placeholder="e.g. 5056123456789">
-            </label>
-            <label class="variant-field">
-              <span>Variant SKU *</span>
-              <input name="variantSku_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.variantSku" required placeholder="e.g. OXF-001-A"><small class="field-hint">Unique code for this exact option (size / colour). Used for its stock, cart, quotes, purchase orders and image matching.</small>
-            </label>
-            <label class="variant-field">
-              <span>Colour / Finish</span>
-              <input name="variantColour_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.colour" placeholder="e.g. Matt Anthracite">
-            </label>
-            <label class="variant-field">
-              <span>Panel Type</span>
-              <input name="variantPanel_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.panel" placeholder="e.g. Type 22 (Double)">
-            </label>
+      <div class="ps-pdp">
+        <nav class="ps-pdp-crumbs">Home / <span class="ps-hit" (click)="psGoTo('category')" [class.ps-hl]="psActive()==='category'">{{productDraft.category||'Category'}}</span> / <span>{{productDraft.name||'Product name'}}</span></nav>
+        <div class="ps-pdp-grid">
+          <div class="ps-pdp-gallery ps-hit" (click)="psGoTo('gallery')" [class.ps-hl]="psActive()==='gallery'">
+            <div class="ps-pdp-hero">@if(psHeroImage()){<img [src]="psHeroImage()" alt="" referrerpolicy="no-referrer">}@else{<span>Add a main image</span>}</div>
+            <div class="ps-pdp-thumbs">@for(img of psGallery();track img){<img [src]="img" alt="" [class.active]="img===psHeroImage()" (click)="$event.stopPropagation();psActiveImage.set(img)" referrerpolicy="no-referrer">}</div>
+            @if(productTechnicalData.autoGallery){<small class="ps-hint">+ automatic range photos</small>}
           </div>
-        </div>
-
-        <!-- 2. Dimensions & Output -->
-        <div class="variant-subgroup">
-          <label class="variant-field">Shipping weight override (kg)<input type="number" min="0" step="0.001" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.shippingWeightKg" placeholder="Use product weight"></label>
-          <div class="variant-subgroup-title">Dimensions & Heating Output</div>
-          <div class="variant-grid-5">
-            <label class="variant-field">
-              <span>Height (mm)</span>
-              <input type="number" name="variantHeight_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.heightMm" placeholder="600">
-            </label>
-            <label class="variant-field">
-              <span>Width (mm)</span>
-              <input type="number" name="variantWidth_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.widthMm" placeholder="1000">
-            </label>
-            <label class="variant-field">
-              <span>Depth (mm)</span>
-              <input type="number" name="variantDepth_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.depthMm" placeholder="100">
-            </label>
-            <label class="variant-field">
-              <span>Watts</span>
-              <input type="number" name="variantWatts_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.watts" placeholder="1250">
-            </label>
-            <label class="variant-field">
-              <span>BTU</span>
-              <input type="number" name="variantBtu_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.btu" placeholder="4265">
-            </label>
-          </div>
-        </div>
-
-        <!-- 3. Pricing, Inventory & Logistics -->
-        <div class="variant-subgroup">
-          <div class="variant-subgroup-title">Pricing, Stock & Availability</div>
-          <div class="variant-grid-4">
-            <label class="variant-field">
-              <span>Price (£) *</span>
-              <input type="number" step=".01" name="variantPrice_{{vIdx}}" [ngModelOptions]="{standalone:true}" [ngModel]="v.priceMinor/100" (ngModelChange)="v.priceMinor=toMinor($event)" placeholder="0.00">
-            </label>
-            <label class="variant-field">
-              <span>Discount (% Off)</span>
-              <input type="number" min="0" max="90" name="variantDiscount_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.discountPercent" placeholder="0">
-            </label>
-            <div class="variant-field">
-              <span>Stock Quantity</span>
-              <div class="stock-input-wrap">
-                <input type="number" min="0" name="variantStock_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.stock" (input)="onVariantStockChange()" [disabled]="!!v.unlimitedStock" placeholder="0">
-                <label class="variant-checkbox">
-                  <input type="checkbox" name="vUnlimited_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.unlimitedStock" (change)="onVariantStockChange()">
-                  <span>Unlimited</span>
-                </label>
+          <div class="ps-pdp-details">
+            <div class="ps-pdp-promo">
+              @if(psWas()>psPrice()){<span class="ps-pdp-save ps-hit" (click)="psGoTo('price')">Save {{psDiscount()}}%</span>}
+              <span class="ps-pdp-brand ps-hit" (click)="psGoTo('brand')" [class.ps-hl]="psActive()==='brand'">{{productDraft.brand||'Brand'}}</span>
+            </div>
+            <h1 class="ps-pdp-title ps-hit" (click)="psGoTo('name')" [class.ps-hl]="psActive()==='name'">{{productDraft.name||'Product name'}}</h1>
+            <div class="ps-pdp-sku ps-hit" (click)="psGoTo(productDraft.variants.length?'variants':'sku')" [class.ps-hl]="psActive()==='sku'||psActive()==='variants'">Product Code <b>{{psSku()}}</b>@if(psShow('ean')&&psEan()){<span> | EAN: <b>{{psEan()}}</b></span>}</div>
+            <div class="ps-pdp-price ps-hit" (click)="psGoTo('price')" [class.ps-hl]="psActive()==='price'">
+              <div><span class="ps-pdp-only">Only Price:</span> <strong>{{psPrice()|currency:'GBP'}}</strong> <span class="ps-pdp-vat">inc. VAT</span> <small>({{(psPrice()/1.2)|currency:'GBP'}} ex. VAT)</small></div>
+              @if(psWas()>psPrice()){<div class="ps-pdp-was">Was / RRP: <del>{{psWas()|currency:'GBP'}}</del> <span>You Save {{(psWas()-psPrice())|currency:'GBP'}} ({{psDiscount()}}% OFF)</span></div>}
+            </div>
+            @if(psShow('buyingGuide')&&psGuide()){<div class="ps-pdp-guide ps-hit" (click)="psGoTo('guide')" [class.ps-hl]="psActive()==='guide'">📘 {{psGuide()?.title}} →</div>}
+            <div class="ps-pdp-config">
+              <h4>Configure Your Product</h4>
+              @if(psHeights().length){<div class="ps-hit" (click)="psGoTo('variants')" [class.ps-hl]="psActive()==='variants'"><span class="ps-pdp-field">Height (mm)</span><div class="ps-pdp-pills">@for(h of psHeights();track h){<button type="button" [class.sel]="+(psVariant()?.heightMm||0)===h" (click)="$event.stopPropagation();psChoose(h,null)">{{h}}</button>}</div></div>}
+              @if(psWidths().length){<div class="ps-hit" (click)="psGoTo('variants')" [class.ps-hl]="psActive()==='variants'"><span class="ps-pdp-field">Width (mm)</span><div class="ps-pdp-pills">@for(w of psWidths();track w){<button type="button" [class.sel]="+(psVariant()?.widthMm||0)===w" (click)="$event.stopPropagation();psChoose(null,w)">{{w}}</button>}</div></div>}
+              @if(!productDraft.variants.length){<small class="ps-hint">No size buttons: this product has no variants.</small>}
+              @if(psShow('colour')&&psColour()){<div class="ps-pdp-colour ps-hit" (click)="psGoTo('variants')">Colour / finish: <b>{{psColour()}}</b></div>}
+              @if((psShow('outputRows')&&(psVariant()?.btu||psVariant()?.watts))||psPipeCentres()){
+                <div class="ps-pdp-strip">
+                  @if(psShow('outputRows')&&(psVariant()?.btu||psVariant()?.watts)){<span class="ps-hit" (click)="psGoTo('variants')">BTU: <b>{{(psVariant()?.btu||0)|number}}</b></span><span class="ps-hit" (click)="psGoTo('variants')">Watts: <b>{{(psVariant()?.watts||0)|number}}</b></span>}
+                  @if(psPipeCentres()){<span class="ps-hit" (click)="psGoTo('pipe')" [class.ps-hl]="psActive()==='pipe'">Pipe centres: <b>{{psPipeCentres()}}</b></span>}
+                </div>
+              }
+              @if(psShow('badges')&&psBadges().length){
+                <div class="ps-pdp-badges ps-hit" (click)="psGoTo('badges')" [class.ps-hl]="psActive()==='badges'">
+                  @for(b of psBadges();track $index){<div><span class="ps-pdp-icon" [attr.data-icon]="b.icon">{{b.icon==='en442'?'EN 442':(b.icon==='shield'?'🛡':b.icon==='gear'?'⚙':b.icon==='clock'?'⏱':b.icon==='truck'?'🚚':b.icon==='leaf'?'🍃':b.icon==='star'?'★':'✓')}}</span><small>{{psBadgeText(b)}}</small></div>}
+                </div>
+              }
+              <div class="ps-pdp-basket"><span>− 1 ＋</span><button type="button" disabled>{{psInStock()?'Add to Basket':'Out of Stock'}}</button></div>
+              <div class="ps-pdp-stock ps-hit" (click)="psGoTo('stock')" [class.ps-hl]="psActive()==='stock'">
+                <span [class.out]="!psInStock()">●</span> <b>{{psInStock()?'In stock':'Out of stock'}}</b>
+                @if(psShow('availability')&&psAvailability()){<span> · {{psAvailabilityLabel(psAvailability())}}</span>}
+                @if(psShow('leadTime')&&psLeadTime()){<span> · Lead time: {{psLeadTime()}}</span>}
               </div>
             </div>
-            <label class="variant-field">
-              <span>Availability</span>
-              <select name="variantAvailability_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.availability">
-                <option value="IN_STOCK">In Stock (Ready to dispatch)</option>
-                <option value="LEAD TIME">Lead Time (Standard)</option>
-                <option value="LEAD_TIME">Lead Time (Standard)</option>
-                <option value="AVAILABLE_TO_ORDER">Available to Order</option>
-                <option value="MADE_TO_ORDER">Made to Order</option>
-                <option value="BACKORDER">Backorder</option>
-              </select>
-            </label>
-            <div class="variant-field-split">
-              <label class="variant-field" style="flex:1">
-                <span>Lead Time</span>
-                <input name="variantLead_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.leadTime" placeholder="e.g. 2-3 Days">
-              </label>
-              <label class="variant-field" style="width:80px">
-                <span>Warranty</span>
-                <input type="number" name="variantWarranty_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.warrantyYears" placeholder="Yrs">
-              </label>
-            </div>
+            @if(psShow('valveBundle')){<div class="ps-pdp-bundle ps-hit" (click)="psGoTo('bundle')" [class.ps-hl]="psActive()==='bundle'"><small>RECOMMENDED BY HEATING ENGINEERS</small><b>Pair with Matching Chrome Angled TRV Valves</b><span>£29.99 · Save £15 when bundled</span></div>}
           </div>
         </div>
 
-        <!-- 4. Images -->
-        <div class="variant-subgroup">
-          <div class="variant-subgroup-title">Variant Imagery</div>
-          <div class="variant-images-row">
-            @if(v.imageUrl){
-              <div class="variant-image-thumb">
-                <img [src]="v.imageUrl" alt="" onerror="this.style.display='none'">
+        <div class="ps-pdp-tabs">
+          @for(t of psTabs;track t.id){@if(t.id!=='valves'||psShow('relatedTab')){<button type="button" [class.active]="psTab()===t.id" (click)="psTab.set(t.id)">{{t.id==='reviews'?'Customer Reviews':t.label}}</button>}}
+        </div>
+        <div class="ps-pdp-tab">
+          @if(psTab()==='overview'){
+            <div class="ps-pdp-two">
+              <div>
+                <h5>Product Overview</h5>
+                <p class="ps-hit" (click)="psGoTo('description','overview')" [class.ps-hl]="psActive()==='description'">{{productDraft.description||'Add a description…'}}</p>
+                @if(productTechnicalData.overview){<p class="ps-hit" (click)="psGoTo('overview','overview')" [class.ps-hl]="psActive()==='overview'">{{productTechnicalData.overview}}</p>}
+                @if(productTechnicalData.includedItems.length){<div class="ps-hit ps-pdp-box" (click)="psGoTo('included','overview')" [class.ps-hl]="psActive()==='included'"><b>Included in the Box:</b><ul>@for(i of productTechnicalData.includedItems;track $index){@if(i){<li>✓ {{i}}</li>}}</ul></div>}
+                @if(psShow('documents')&&psDocs().length){<div class="ps-hit ps-pdp-box" (click)="psGoTo('documents','overview')" [class.ps-hl]="psActive()==='documents'"><b>Downloads</b><ul>@for(d of psDocs();track $index){<li>📄 {{d.title||d.url}}</li>}</ul></div>}
               </div>
-            }
-            <label class="variant-field" style="flex:1.2">
-              <span>Primary Variant Image URL</span>
-              <input name="variantImageUrl_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.imageUrl" placeholder="/api/product-images/... or https://...">
-            </label>
-            <label class="variant-field" style="flex:1.8">
-              <span>Additional Angle URLs (comma-separated)</span>
-              <input name="variantImagesMulti_{{vIdx}}" [ngModelOptions]="{standalone:true}" [(ngModel)]="v.imageUrlsJson" placeholder="https://..., https://...">
-            </label>
-            <button type="button" class="secondary variant-pick-media-btn" (click)="openMediaPicker('variant', v)">
-              🖼 Pick Media
-            </button>
-          </div>
+              <div class="ps-hit" (click)="psGoTo('features','overview')" [class.ps-hl]="psActive()==='features'">
+                <h5>Key Features &amp; Engineering</h5>
+                @for(f of productTechnicalData.features;track $index){@if(f.title||f.description){<div class="ps-pdp-feature"><b>✓ {{f.title}}</b><small>{{f.description}}</small></div>}}@empty{<small class="ps-hint">Product-specific highlights will appear here when added.</small>}
+              </div>
+            </div>
+          }
+          @if(psTab()==='specs'){
+            <h5>{{productTechnicalData.sectionTitle||'Technical specifications'}}</h5>
+            <table class="ps-pdp-specs"><tbody>
+              @for(r of psSpecPreviewRows();track $index){<tr class="ps-hit" (click)="psGoTo(r.key==='specs'?'specs':(r.key==='pipe'?'pipe':(r.key==='brand'?'brand':(r.key==='display'?'display':'variants'))),r.key==='specs'?'specs':undefined)" [class.ps-auto]="r.auto"><th>{{r.label}}</th><td>{{r.value}}</td></tr>}
+            </tbody></table>
+            <small class="ps-hint">Shaded rows are filled in automatically from the selected variant. Rows with no value are not shown.</small>
+          }
+          @if(psTab()==='diagram'){
+            @if(productTechnicalData.schematic.imageUrl){<figure class="ps-hit" (click)="psGoTo('schematic','diagram')"><img [src]="productTechnicalData.schematic.imageUrl" [alt]="productTechnicalData.schematic.alt" style="max-width:100%;max-height:260px" referrerpolicy="no-referrer">@if(productTechnicalData.schematic.caption){<figcaption>{{productTechnicalData.schematic.caption}}</figcaption>}</figure>}
+            @else{<p class="ps-hint ps-hit" (click)="psGoTo('schematic','diagram')">No drawing yet. Upload one in the Dimensions &amp; Schematic tab.</p>}
+          }
+          @if(psTab()==='delivery'){
+            <div class="ps-pdp-two">
+              <div class="ps-hit ps-pdp-box" (click)="psGoTo('delivery','delivery')"><b>Secure UK Courier Delivery</b><p style="white-space:pre-line">{{productTechnicalData.deliveryDetails||'Delivery is available in England and Wales. See the basket for current charges.'}}</p></div>
+              <div class="ps-hit ps-pdp-box" (click)="psGoTo('guarantee','delivery')"><b>Manufacturer Guarantee</b><p style="white-space:pre-line">{{productTechnicalData.guaranteeDetails||'Contact us for the guarantee terms for this product.'}}</p></div>
+            </div>
+          }
+          @if(psTab()==='valves'){
+            @if(!psShow('relatedTab')){<p class="ps-hint">This tab is hidden on the storefront.</p>}
+            <div class="ps-hit" (click)="psGoTo('related','valves')">@for(sku of psRelatedSkus();track sku){@if(psRelatedProduct(sku);as rp){<div class="ps-pdp-feature"><b>{{rp.name}}</b><small>{{rp.sku}} · {{(rp.priceMinor/100)|currency:'GBP'}}</small></div>}}@empty{<p class="ps-hint">Add compatible products to fill this tab.</p>}</div>
+          }
+          @if(psTab()==='reviews'){<p class="ps-hint">Approved customer reviews appear here.</p>}
         </div>
       </div>
     </div>
-  }@empty{
-    <div class="variant-empty-state">
-      <span style="font-size:2rem">📦</span>
-      <h4 style="margin:8px 0 4px;font-size:0.95rem;color:#1e293b">No variants configured yet</h4>
-      <p style="margin:0 0 12px;font-size:0.82rem;color:#64748b">Add variants to offer multiple sizes, colours, finishes and heat outputs under this single product listing.</p>
-      <button type="button" class="primary" (click)="addVariant()" style="font-size:0.8rem;padding:8px 16px">＋ Add First Variant</button>
-    </div>
-  }
-</section><label class="full">Description<textarea name="description" rows="4" [(ngModel)]="productDraft.description"></textarea></label><div class="product-content-actions full"><button type="button" class="secondary" (click)="openTechnicalEditor()">⚙ Technical specs &amp; dimensions</button><div class="form-actions"><button type="button" class="secondary" (click)="closeModal()">Cancel</button><button class="primary" [disabled]="saving()||uploadingImage()">{{saving()?'Saving & Syncing…':'💾 Save & Sync to Storefront'}}</button></div></div></form>}
+    }
+  </div>
+</div>
+}
 
- @if(modal()!.type==='bulkProducts'){<div class="bulk-modal-container"><div class="bulk-modal-tabs"><button type="button" [class.active]="bulkImportMode()==='csv'" (click)="bulkImportMode.set('csv')">CSV Spreadsheet</button><button type="button" [class.active]="bulkImportMode()==='excel'" (click)="bulkImportMode.set('excel')">Excel Workbook (.xlsx / .xls)</button></div>@if(bulkImportMode()==='csv'){<div class="bulk-section"><div class="bulk-intro"><div><h3>Import Products via CSV</h3><p>Upload a standard CSV file with product catalogue rows. Preview before importing and syncing.</p></div><button type="button" class="secondary" (click)="downloadProductImportSample()">⇩ Download Sample CSV</button></div><label class="upload-dropzone bulk-dropzone" [class.uploading]="importingProducts()"><input type="file" accept=".csv,text/csv" (change)="onCsvFileSelected($event)"><b>{{csvRawFilename()||'Choose CSV file or drag & drop here'}}</b><small>Columns: sku, name, brand, category, price, cost, stock, status, imageUrl</small></label>@if(parsedCsvProducts().length){<div class="csv-preview-card"><div class="csv-preview-header"><div class="preview-stats"><span class="badge green">✓ {{parsedCsvProducts().length}} rows detected</span><label class="checkbox-inline"><input type="checkbox" [(ngModel)]="csvAutoPublish"><span>Auto-publish all items to storefront (set status to PUBLISHED)</span></label></div></div><div class="table-wrap csv-preview-table-wrap"><table><thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Image</th></tr></thead><tbody>@for(row of parsedCsvProducts().slice(0,10);track row.sku){<tr><td><code>{{row.sku}}</code></td><td><strong>{{row.name}}</strong><small>{{row.brand}}</small></td><td>{{row.category}}</td><td><strong>{{row.priceMinor/100|currency:'GBP'}}</strong></td><td>{{row.stock}} units</td><td><span class="status" [attr.data-status]="csvAutoPublish()?'PUBLISHED':row.status">{{csvAutoPublish()?'PUBLISHED':row.status}}</span></td><td>@if(row.imageUrl){<span class="preview-thumb"><img [src]="row.imageUrl" alt="" onerror="this.style.display='none'"></span>}@else{<small class="muted">None</small>}</td></tr>}</tbody></table>@if(parsedCsvProducts().length>10){<p class="table-more-hint">...and {{parsedCsvProducts().length-10}} more rows</p>}</div><div class="bulk-actions"><button type="button" class="secondary" (click)="parsedCsvProducts.set([]);csvRawFilename.set('')">Clear</button><button type="button" class="primary" [disabled]="importingProducts()" (click)="confirmBulkCsvImport()">{{importingProducts()?'Importing & Syncing…':'⚡ Import '+parsedCsvProducts().length+' Products & Sync to Storefront'}}</button></div></div>}</div>}@if(bulkImportMode()==='excel'){<div class="bulk-section"><div class="bulk-intro"><div><h3>Import Master Excel Workbook</h3><p>Upload Excel spreadsheets (.xlsx, .xlsm, .xls) with standard headers (SKU, Name, Price, Stock, EAN) or supplier matrix columns.</p></div><button type="button" class="secondary" (click)="downloadExcelImportSample()">⇩ Download Sample Excel Template</button></div><label class="upload-dropzone bulk-dropzone" [class.uploading]="importingProducts()"><input type="file" accept=".xlsx,.xlsm,.xls" (change)="confirmBulkExcelImport($event)"><b>{{importingProducts()?'Parsing & importing workbook…':'Choose Excel Workbook (.xlsx, .xlsm)'}}</b><small>Supports standard headers (SKU, Product Name, Price, Stock, EAN) or supplier matrix headers</small></label><div class="excel-info-card"><h4>Smart Header & Variant Mapping</h4><p>Standard columns (<code>SKU</code>, <code>Product Name</code>, <code>Price</code>, <code>Stock</code>, <code>Category</code>, <code>EAN</code>) and supplier matrix columns are automatically recognized. Multi-row SKU groups create grouped products with options, and re-importing updates existing products seamlessly.</p></div></div>}</div>}
+ @if(modal()!.type==='bulkProducts'){<div class="bulk-modal-container"><div class="bulk-modal-tabs"><button type="button" [class.active]="bulkImportMode()==='csv'" (click)="bulkImportMode.set('csv')">CSV Spreadsheet</button><button type="button" [class.active]="bulkImportMode()==='excel'" (click)="bulkImportMode.set('excel')">Excel Workbook (.xlsx / .xls)</button></div>@if(bulkImportMode()==='csv'){<div class="bulk-section"><div class="bulk-intro"><div><h3>Import Products via CSV</h3><p>Upload a standard CSV file with product catalogue rows. Preview before importing and syncing.</p></div><button type="button" class="secondary" (click)="downloadProductImportSample()">⇩ Download Sample CSV</button></div><label class="upload-dropzone bulk-dropzone" [class.uploading]="importingProducts()"><input type="file" accept=".csv,text/csv" (change)="onCsvFileSelected($event)"><b>{{csvRawFilename()||'Choose CSV file or drag & drop here'}}</b><small>Required: sku, name, brand, category. Optional page-content columns are listed below.</small></label><details class="import-column-guide"><summary>Which column fills which part of the product page?</summary><p class="muted">Only cells with a value change a product. Page-content columns are read from the first row of each SKU and keep everything else already saved.</p><div class="table-wrap"><table><thead><tr><th>Column</th><th>Shows on the product page</th><th>Format</th><th>File</th></tr></thead><tbody>@for(g of importColumnGuide;track g.col){<tr><td><code>{{g.col}}</code></td><td>{{g.where}}</td><td>{{g.format}}</td><td>{{g.scope}}</td></tr>}</tbody></table></div></details>@if(parsedCsvProducts().length){<div class="csv-preview-card"><div class="csv-preview-header"><div class="preview-stats"><span class="badge green">✓ {{parsedCsvProducts().length}} rows detected</span><label class="checkbox-inline"><input type="checkbox" [(ngModel)]="csvAutoPublish"><span>Auto-publish all items to storefront (set status to PUBLISHED)</span></label></div></div><div class="table-wrap csv-preview-table-wrap"><table><thead><tr><th>SKU</th><th>Name</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Image</th><th>Page content</th></tr></thead><tbody>@for(row of parsedCsvProducts().slice(0,10);track row.sku){<tr><td><code>{{row.sku}}</code></td><td><strong>{{row.name}}</strong><small>{{row.brand}}</small></td><td>{{row.category}}</td><td><strong>{{row.priceMinor/100|currency:'GBP'}}</strong></td><td>{{row.stock}} units</td><td><span class="status" [attr.data-status]="csvAutoPublish()?'PUBLISHED':row.status">{{csvAutoPublish()?'PUBLISHED':row.status}}</span></td><td>@if(row.imageUrl){<span class="preview-thumb"><img [src]="row.imageUrl" alt="" onerror="this.style.display='none'"></span>}@else{<small class="muted">None</small>}</td><td>@if(objectKeys(row.importColumns).length){<small>{{objectKeys(row.importColumns).join(', ')}}</small>}@else{<small class="muted">—</small>}</td></tr>}</tbody></table>@if(parsedCsvProducts().length>10){<p class="table-more-hint">...and {{parsedCsvProducts().length-10}} more rows</p>}</div><div class="bulk-actions"><button type="button" class="secondary" (click)="parsedCsvProducts.set([]);csvRawFilename.set('')">Clear</button><button type="button" class="primary" [disabled]="importingProducts()" (click)="confirmBulkCsvImport()">{{importingProducts()?'Importing & Syncing…':'⚡ Import '+parsedCsvProducts().length+' Products & Sync to Storefront'}}</button></div></div>}</div>}@if(bulkImportMode()==='excel'){<div class="bulk-section"><div class="bulk-intro"><div><h3>Import Master Excel Workbook</h3><p>Upload Excel spreadsheets (.xlsx, .xlsm, .xls) with standard headers (SKU, Name, Price, Stock, EAN) or supplier matrix columns.</p></div><button type="button" class="secondary" (click)="downloadExcelImportSample()">⇩ Download Sample Excel Template</button></div><label class="upload-dropzone bulk-dropzone" [class.uploading]="importingProducts()"><input type="file" accept=".xlsx,.xlsm,.xls" (change)="confirmBulkExcelImport($event)"><b>{{importingProducts()?'Parsing & importing workbook…':'Choose Excel Workbook (.xlsx, .xlsm)'}}</b><small>Supports standard headers (SKU, Product Name, Price, Stock, EAN) or supplier matrix headers</small></label><div class="excel-info-card"><h4>Smart Header & Variant Mapping</h4><p>Standard columns (<code>SKU</code>, <code>Product Name</code>, <code>Price</code>, <code>Stock</code>, <code>Category</code>, <code>EAN</code>) and supplier matrix columns are automatically recognized. Multi-row SKU groups create grouped products with options, and re-importing updates existing products seamlessly.</p></div><details class="import-column-guide"><summary>Which column fills which part of the product page?</summary><p class="muted">Only cells with a value change a product. Page-content columns are read from the first row of each SKU and keep everything else already saved.</p><div class="table-wrap"><table><thead><tr><th>Column</th><th>Shows on the product page</th><th>Format</th><th>File</th></tr></thead><tbody>@for(g of importColumnGuide;track g.col){<tr><td><code>{{g.col}}</code></td><td>{{g.where}}</td><td>{{g.format}}</td><td>{{g.scope}}</td></tr>}</tbody></table></div></details></div>}</div>}
 
  @if(modal()!.type==='mediaManager'){<div class="media-modal-container"><div class="media-modal-tabs"><button type="button" [class.active]="mediaManagerTab()==='upload'" (click)="mediaManagerTab.set('upload')">Bulk Upload & Auto-Match</button><button type="button" [class.active]="mediaManagerTab()==='zip'" (click)="mediaManagerTab.set('zip')">ZIP Image Library</button><button type="button" [class.active]="mediaManagerTab()==='gallery'" (click)="mediaManagerTab.set('gallery');loadMediaGallery()">Media Gallery ({{uploadedMediaList().length}})</button></div>@if(mediaManagerTab()==='upload'){<div class="bulk-section"><div class="bulk-intro"><div><h3>Upload Multiple Product Images</h3><p>Upload multiple JPG, PNG, or WebP files at once. Files named by <strong>Product SKU</strong> (e.g. <code>OXF-001.jpg</code>) or <strong>Variant EAN</strong> (e.g. <code>5056123456789.jpg</code>) are automatically matched, linked to products, and synced to the storefront!</p></div></div><label class="upload-dropzone bulk-dropzone" [class.uploading]="uploadingBulkImages()"><input type="file" multiple accept="image/jpeg,image/png,image/gif,image/webp" (change)="uploadBulkImages($event)" [disabled]="uploadingBulkImages()"><b>{{uploadingBulkImages()?'Uploading and auto-matching images…':'Select or drop multiple image files (JPG, PNG, WebP)'}}</b><small>Hold Ctrl/Cmd or Shift to select multiple images simultaneously</small></label>@if(bulkImageResults().length){<div class="match-results-card"><h4>Uploaded Images & Match Status ({{bulkImageResults().length}} files)</h4><div class="match-results-list">@for(res of bulkImageResults();track res.filename){<div class="match-item" [class.matched]="res.matchType!=='NONE'"><img [src]="res.url" [alt]="res.originalName" class="match-thumb"><div class="match-info"><strong>{{res.originalName}}</strong><small>Stored as: <code>{{res.filename}}</code></small></div><div class="match-badge">@if(res.matchType==='EAN'||res.matchType==='SKU'){<span class="status" data-status="PUBLISHED">✓ {{res.matchedDetail}}</span>}@else{<span class="status" data-status="PENDING">Uploaded to Library (Unmatched)</span>}</div></div>}</div></div>}</div>}@if(mediaManagerTab()==='zip'){<div class="bulk-section"><div class="bulk-intro"><div><h3>Import Dropbox / Supplier ZIP Archive</h3><p>Upload a compressed <code>.zip</code> archive containing hundreds of high-resolution product images named by EAN (e.g. <code>5056123456789.jpg</code>).</p></div></div><label class="upload-dropzone bulk-dropzone" [class.uploading]="importingImages()"><input type="file" accept=".zip,application/zip" (change)="importImageLibrary($event)" [disabled]="importingImages()"><b>{{importingImages()?'Extracting, matching EANs, and syncing to storefront…':'Choose .ZIP archive of product images'}}</b><small>Images will be extracted, matched against all product variants, and synced automatically</small></label></div>}@if(mediaManagerTab()==='gallery'){<div class="bulk-section"><div class="gallery-controls"><div class="gallery-heading"><h3>Uploaded Media Assets</h3><p>All images currently stored in the system. Click any image to assign it directly to a product or copy its link.</p></div><button type="button" class="secondary" (click)="loadMediaGallery()">↻ Refresh Gallery</button></div>@if(loadingMedia()){<div class="loading-state">Loading media gallery…</div>}@else if(!uploadedMediaList().length){<div class="empty-state"><span>🖼</span><h3>No images in media library yet</h3><p>Upload individual images or bulk image packs using the upload tabs above.</p></div>}@else{<div class="media-grid">@for(img of uploadedMediaList();track img.filename){<div class="media-card" [class.selected]="selectedMediaUrl()===img.url"><div class="media-img-wrap" (click)="openAssignForImage(img,$event)"><img [src]="img.url" [alt]="img.filename" loading="lazy"></div><div class="media-meta"><span class="media-name" [title]="img.filename">{{img.filename}}</span>@if(img.assignedSku){<span class="media-assignment assigned" [title]="img.assignedName">✓ {{img.assignedSku}}</span>}@else{<span class="media-assignment unassigned">Unassigned</span>}<div class="media-actions"><button type="button" class="mini-btn" title="Copy URL" (click)="copyToClipboard(img.url)">📋 Copy</button><button type="button" class="mini-btn primary-mini" (click)="openAssignForImage(img,$event)">🔗 Assign</button>@if(img.assignedSku){<button type="button" class="mini-btn danger-mini" title="Unassign image from product" (click)="unassignSelectedImage(img.url,$event)">✕ De-assign</button>}</div></div>@if(selectedMediaUrl()===img.url){<div class="assign-popover" (click)="$event.stopPropagation()"><div class="assign-popover-header"><small>Assign image to product:</small><button type="button" class="assign-close-btn" (click)="selectedMediaUrl.set('')" title="Close">✕</button></div>@if(getSelectedProductForAssign(); as selProd){<div class="selected-product-card"><div class="sel-prod-details"><span class="sel-prod-name" [title]="selProd.name">✓ {{selProd.name}}</span><span class="sel-prod-sku">SKU: <code>{{selProd.sku}}</code></span></div><button type="button" class="sel-change-btn" (click)="clearAssignSelection()" title="Pick different product">Change</button></div>}@else{<div class="assign-search-box-wrap"><span class="search-lens">⌕</span><input type="text" class="assign-search-input" placeholder="Search by product name or SKU..." [ngModel]="assignProductSearch()" (ngModelChange)="assignProductSearch.set($event);onAssignSearchInput()" (focus)="assignDropdownOpen.set(true)"><@if(assignProductSearch()){<button type="button" class="search-clear-x" (click)="assignProductSearch.set('');onAssignSearchInput()">✕</button>}</div><div class="assign-dropdown-list"><div class="assign-list-header"><span>{{filteredProductsForAssign().length}} product(s)</span><small>Click to select</small></div><div class="assign-list-scroll">@for(prod of filteredProductsForAssign();track prod.id){<div class="assign-product-option" [class.active]="assignTargetProductId===prod.id" (click)="selectAssignProduct(prod)"><div class="opt-main"><div class="opt-name">{{prod.name}}</div><div class="opt-tags"><span class="opt-sku">SKU: <strong>{{prod.sku}}</strong></span>@if(prod.brand){<span class="opt-cat">{{prod.brand}}</span>}</div></div>@if(assignTargetProductId===prod.id){<span class="opt-check">✓</span>}</div>}@empty{<div class="assign-no-match"><span>No products match "{{assignProductSearch()}}"</span><small>Try a different keyword or SKU</small></div>}</div></div>}<div class="popover-btns"><button type="button" class="primary assign-submit-btn" [disabled]="!assignTargetProductId||assigningImage()" (click)="assignSelectedImage(img.url,assignTargetProductId!)">{{assigningImage()?'Saving…':'✓ Assign & Sync'}}</button>@if(img.assignedSku){<button type="button" class="mini-btn danger-mini" [disabled]="assigningImage()" (click)="unassignSelectedImage(img.url,$event)">✕ De-assign</button>}<button type="button" class="mini-btn" (click)="selectedMediaUrl.set('')">Cancel</button></div></div>}</div>}</div>}</div>}</div>}
 
@@ -962,36 +1256,7 @@ const authInterceptor=(req:any,next:any)=>{
 
  </section></div>}
 
-@if(technicalEditorOpen()){
-<div class="modal-backdrop" style="z-index:2300" (click)="technicalEditorOpen.set(false)">
-  <section class="modal technical-builder-modal" (click)="$event.stopPropagation()">
-    <header><div><p class="eyebrow">PRODUCT CONTENT BUILDER</p><h2>Technical specifications &amp; schematic</h2></div><button type="button" (click)="technicalEditorOpen.set(false)">×</button></header>
-    <div class="technical-builder-body">
-      <section class="technical-builder-section">
-        <strong>Delivery, guarantee and related products</strong>
-        <label>Delivery details<textarea [(ngModel)]="productTechnicalData.deliveryDetails" rows="3"></textarea></label>
-        <label>Guarantee details<textarea [(ngModel)]="productTechnicalData.guaranteeDetails" rows="3"></textarea></label>
-        <label>Related product SKUs<input [(ngModel)]="productTechnicalData.relatedSkus" placeholder="Comma-separated catalogue SKUs"></label>
-      </section>
-      <label class="checkbox-inline"><input type="checkbox" [(ngModel)]="productTechnicalData.enabled"><span>Show technical specification section on storefront</span></label>
-      <div class="technical-builder-grid">
-        <label>Specification template<select [(ngModel)]="productTechnicalData.template" (change)="applyTechnicalTemplate()">@for(template of technicalTemplates();track template.id){<option [value]="template.id">{{template.name}}</option>}<option value="custom">Custom / start blank</option></select><small>Select an existing template, then customise it for this product.</small></label>
-        <label>Section heading<input [(ngModel)]="productTechnicalData.sectionTitle" placeholder="Technical specifications"></label>
-      </div>
-      <div class="technical-template-actions"><div><strong>Reusable templates</strong><small>Save this structure once and select it for future products.</small></div><div class="technical-template-buttons"><button type="button" class="secondary" (click)="templateCreatorOpen.set(!templateCreatorOpen())">＋ Create template</button>@if(isCustomTechnicalTemplate()){<button type="button" class="delete-btn" (click)="deleteCurrentTechnicalTemplate()">Delete selected</button>}</div></div>
-      @if(templateCreatorOpen()){<div class="technical-template-create"><label>Template name<input [(ngModel)]="technicalTemplateName" placeholder="e.g. Electric towel rail"></label><div><button type="button" class="secondary" (click)="templateCreatorOpen.set(false)">Cancel</button><button type="button" class="primary" [disabled]="!technicalTemplateName.trim()" (click)="saveCurrentTechnicalTemplate()">Save reusable template</button></div></div>}
-      <div class="technical-builder-section"><strong>Product overview</strong><label>Product-specific overview<textarea rows="4" [(ngModel)]="productTechnicalData.overview" placeholder="Describe this exact product, its use and benefits"></textarea></label></div>
-      <div class="technical-builder-section"><div class="document-lines-head"><div><strong>Included in the box</strong><small>Only these product-specific items appear on the storefront.</small></div><button type="button" class="secondary" (click)="productTechnicalData.includedItems.push('')">＋ Add item</button></div>@for(item of productTechnicalData.includedItems;track $index;let i=$index){<div class="technical-spec-row"><input [(ngModel)]="productTechnicalData.includedItems[i]" placeholder="Included item"><button type="button" class="delete-btn" (click)="productTechnicalData.includedItems.splice(i,1)">×</button></div>}</div>
-      <div class="technical-builder-section"><div class="document-lines-head"><div><strong>Key features</strong><small>Add product-specific feature cards.</small></div><button type="button" class="secondary" (click)="productTechnicalData.features.push({title:'',description:''})">＋ Add feature</button></div>@for(feature of productTechnicalData.features;track $index;let i=$index){<div class="technical-spec-row"><input [(ngModel)]="feature.title" placeholder="Feature title"><input [(ngModel)]="feature.description" placeholder="Feature description"><button type="button" class="delete-btn" (click)="productTechnicalData.features.splice(i,1)">×</button></div>}</div>
-      <div class="technical-builder-section"><div class="document-lines-head"><div><strong>Specification rows</strong><small>Choose a template, then add, remove or edit rows.</small></div><button type="button" class="secondary" (click)="addTechnicalSpec()">＋ Add row</button></div>
-        @for(spec of productTechnicalData.specs;track $index;let i=$index){<div class="technical-spec-row"><input [(ngModel)]="spec.label" placeholder="Specification name"><input [(ngModel)]="spec.value" [placeholder]="spec.hint?('e.g. '+spec.hint):'Value'"><button type="button" class="delete-btn" (click)="removeTechnicalSpec(i)">×</button></div>}
-      </div>
-      <div class="technical-builder-section"><strong>Product dimensions</strong><div class="technical-builder-grid dimensions"><label>Height<input [(ngModel)]="productTechnicalData.dimensions.height" placeholder="e.g. 600 mm"></label><label>Width<input [(ngModel)]="productTechnicalData.dimensions.width" placeholder="e.g. 1000 mm"></label><label>Depth<input [(ngModel)]="productTechnicalData.dimensions.depth" placeholder="e.g. 102 mm"></label><label>Pipe centres<input [(ngModel)]="productTechnicalData.dimensions.pipeCentres" placeholder="e.g. 910 mm"></label></div></div>
-      <div class="technical-builder-section"><strong>Schematic / technical drawing</strong><div class="technical-builder-grid"><label>Image URL<input [(ngModel)]="productTechnicalData.schematic.imageUrl" placeholder="/api/product-images/drawing.png"></label><div class="technical-image-actions"><label class="secondary technical-upload"><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" (change)="uploadTechnicalImage($event)" [disabled]="uploadingTechnicalImage()"><span>{{uploadingTechnicalImage()?'Uploading…':'Upload new image'}}</span></label><button type="button" class="secondary" (click)="openMediaPicker('technicalSchematic')">🖼 Pick existing image</button></div><label>Display width (px)<input type="number" min="240" max="1800" [(ngModel)]="productTechnicalData.schematic.displayWidth"></label><label>Display height (px)<input type="number" min="180" max="1400" [(ngModel)]="productTechnicalData.schematic.displayHeight"></label><label>Accessible image description<input [(ngModel)]="productTechnicalData.schematic.alt"></label><label>Caption<input [(ngModel)]="productTechnicalData.schematic.caption"></label></div>@if(productTechnicalData.schematic.imageUrl){<div class="technical-image-preview"><img [src]="productTechnicalData.schematic.imageUrl" [alt]="productTechnicalData.schematic.alt"><button type="button" class="delete-btn" (click)="productTechnicalData.schematic.imageUrl=''">Remove image</button></div>}</div>
-      <div class="form-actions"><button type="button" class="secondary" (click)="technicalEditorOpen.set(false)">Cancel</button><button type="button" class="primary" (click)="saveTechnicalEditor()">Save technical content</button></div>
-    </div>
-  </section>
-</div>}
+
 
 @if(cropModalActive()){
 <div class="modal-backdrop" style="z-index:2200" (click)="closeCropModal()">
@@ -1836,7 +2101,7 @@ class App {
    });
  }
  openBulkProductsModal(){this.parsedCsvProducts.set([]);this.csvRawFilename.set('');this.bulkImportMode.set('csv');this.modal.set({type:'bulkProducts',kicker:'CATALOGUE IMPORT',title:'Bulk Product Import'})}
- onCsvFileSelected(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;this.csvRawFilename.set(file.name);file.text().then(text=>{const rows=this.parseCsv(text);if(rows.length<2){this.notify('The CSV has no product rows');return}const headers=rows[0].map(x=>x.trim().toLowerCase());const value=(row:string[],key:string)=>row[headers.indexOf(key)]?.trim()||'';const number=(row:string[],key:string,fallback=0)=>{const raw=value(row,key);const parsed=raw===''?fallback:Number(raw);return Number.isFinite(parsed)&&parsed>=0?parsed:fallback};const products=rows.slice(1).filter(r=>r.some(c=>c.trim())).map((row,index)=>({sku:value(row,'sku')||`PROD-${index+1}`,name:value(row,'name')||'Unnamed Product',brand:value(row,'brand')||'Hearth',category:value(row,'category')||'Designer Radiators',description:value(row,'description')||'',priceMinor:Math.round(number(row,'price')*100),costMinor:Math.round(number(row,'cost')*100),stock:Math.round(number(row,'stock',10)),lowStockThreshold:Math.round(number(row,'lowstockthreshold',5)),status:(value(row,'status')||'PUBLISHED').toUpperCase(),taxClass:(value(row,'taxclass')||'STANDARD').toUpperCase(),shippingClass:(value(row,'shippingclass')||'STANDARD').toUpperCase(),imageUrl:value(row,'imageurl')||undefined,variants:[]}));this.parsedCsvProducts.set(products)}).catch(e=>this.notify('Failed to parse CSV: '+e.message))}
+ onCsvFileSelected(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;this.csvRawFilename.set(file.name);file.text().then(text=>{const rows=this.parseCsv(text);if(rows.length<2){this.notify('The CSV has no product rows');return}const headers=rows[0].map(x=>x.trim().toLowerCase());const value=(row:string[],key:string)=>row[headers.indexOf(key)]?.trim()||'';const number=(row:string[],key:string,fallback=0)=>{const raw=value(row,key);const parsed=raw===''?fallback:Number(raw);return Number.isFinite(parsed)&&parsed>=0?parsed:fallback};const products=rows.slice(1).filter(r=>r.some(c=>c.trim())).map((row,index)=>({sku:value(row,'sku')||`PROD-${index+1}`,name:value(row,'name')||'Unnamed Product',brand:value(row,'brand')||'Hearth',category:value(row,'category')||'Designer Radiators',description:value(row,'description')||'',priceMinor:Math.round(number(row,'price')*100),costMinor:Math.round(number(row,'cost')*100),stock:Math.round(number(row,'stock',10)),lowStockThreshold:Math.round(number(row,'lowstockthreshold',5)),status:(value(row,'status')||'PUBLISHED').toUpperCase(),taxClass:(value(row,'taxclass')||'STANDARD').toUpperCase(),shippingClass:(value(row,'shippingclass')||'STANDARD').toUpperCase(),imageUrl:value(row,'imageurl')||undefined,variants:[],importColumns:this.csvImportColumns(headers,row)}));this.parsedCsvProducts.set(products)}).catch(e=>this.notify('Failed to parse CSV: '+e.message))}
  confirmBulkCsvImport(){const prods=this.parsedCsvProducts();if(!prods.length){this.notify('Select a valid CSV first');return}this.importingProducts.set(true);const toSend=prods.map(p=>({...p,status:this.csvAutoPublish()?'PUBLISHED':p.status}));this.http.post<any>('/api/products/import',toSend).pipe(finalize(()=>this.importingProducts.set(false)),catchError(e=>{this.notify(e.error?.message||'Import failed');return of(null)})).subscribe(res=>{if(res){this.closeModal();this.productPage.set(0);this.notify(`Imported ${res.created} new and updated ${res.updated} products! Synced to storefront.`);this.loadProducts()}})}
  confirmBulkExcelImport(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;this.importingProducts.set(true);const form=new FormData();form.append('file',file);this.http.post<any>('/api/products/import-workbook',form).pipe(finalize(()=>{this.importingProducts.set(false);input.value=''}),catchError(e=>{this.notify(e.error?.message||'Excel import failed');return of(null)})).subscribe(result=>{if(result){this.closeModal();this.productPage.set(0);const skipped=result.skipped?` · ${result.skipped} rows skipped`:'';this.notify(`Imported ${result.created} products, updated ${result.updated}, ${result.variants} variants${skipped} and synced to storefront`);this.loadProducts()}})}
  openMediaManager(){this.bulkImageResults.set([]);this.selectedMediaUrl.set('');this.mediaManagerTab.set('upload');this.modal.set({type:'mediaManager',kicker:'DIGITAL ASSETS',title:'Bulk Images & Media Manager'});this.loadMediaGallery();this.loadAllProductsForAssignment()}
@@ -1870,13 +2135,45 @@ class App {
   deleteAdminReview(r:any){if(confirm('Are you sure you want to delete this review by '+r.author+'?')){this.http.delete(`/api/reviews/${r.id}`).subscribe(()=>{this.notify('Deleted review by '+r.author);this.loadAdminReviews()})}}
  loadImageCoverage(){this.fetch('/api/products/image-coverage',this.imageCoverage)} loadDashboard(path = '/api/dashboard'){this.http.get<any>(path).pipe(catchError(()=>of(null))).subscribe(r=>{if(r){this.dashboardData.set(r);}else{this.fallbackDashboardData();}})} fallbackDashboardData(){const prods=this.products().length?this.products():this.allProductsList();const ords=this.orders();const qts=this.quotes();const lowCount=prods.filter(p=>(p.stock||0)<=(p.lowStockThreshold||5)).length;const rev=ords.reduce((sum,o)=>sum+(o.totalMinor||0),0)||1458000;this.dashboardData.set({revenueMinor:rev,orders:ords.length||16,customers:this.customers().length||34,openQuotes:qts.length||5,lowStock:lowCount||2,paymentExceptions:0,recentOrders:ords.slice(0,5)});} loadProducts(){const url=`/api/products?page=${this.productPage()}&size=${this.productPageSize}&q=${encodeURIComponent(this.query.trim())}&status=${encodeURIComponent(this.productStatus)}&brand=${encodeURIComponent(this.productBrand||'')}`;this.fetch(url,(r:any)=>{this.products.set(r.content||[]);this.productTotalPages.set(Math.max(1,r.totalPages||1));this.productTotalElements.set(r.totalElements||0)})} applyProductFilters(){this.productPage.set(0);this.loadProducts()} goToProductPage(page:number){if(page===this.productPage()||page<0||page>=this.productTotalPages())return;this.productPage.set(page);this.loadProducts()} previousProductPage(){this.goToProductPage(this.productPage()-1)} nextProductPage(){this.goToProductPage(this.productPage()+1)} loadCustomers(){this.fetch('/api/customers?q='+encodeURIComponent(this.query),(r:any)=>this.customers.set(r.content||[]))} loadQuotes(){this.fetch('/api/quotations',this.quotes)} loadOrders(){this.fetch('/api/orders',this.orders)} loadInventory(){this.fetch('/api/inventory',this.inventory)} loadContent(){this.fetch('/api/content',this.contents);this.loadSocialLinks()} socialLinks: any = { facebook: 'https://www.facebook.com/share/1CPi7d3YxZ/', instagram: 'https://www.instagram.com/theheatingandplumbing?srtk=eGt6ZGhmZGcwajU1', tiktok: 'https://www.tiktok.com/@theheatingandplumbing', x: 'https://x.com/theheatingandplumbing', pinterest: 'https://pinterest.com/theheatingandplumbing' }; savingSocial = signal<boolean>(false); loadSocialLinks(){this.http.get<any>('/api/settings/social').subscribe({next:(data)=>{if(data)this.socialLinks={...this.socialLinks,...data}},error:()=>{}})} saveSocialLinks(){this.savingSocial.set(true);this.http.put<any>('/api/settings/social',this.socialLinks).subscribe({next:(res)=>{this.savingSocial.set(false);this.notify('✓ Brand social links saved and synced to Storefront!');if(res)this.socialLinks={...this.socialLinks,...res}},error:(err)=>{this.savingSocial.set(false);this.notify(err.error?.message||'Failed to save social links')}})} loadAudit(){const url=`/api/audit?page=${this.auditPage()}&size=${this.auditPageSize}`;this.fetch(url,(r:any)=>{this.audits.set(r.content||[]);this.auditTotalPages.set(Math.max(1,r.totalPages||1));this.auditTotalElements.set(r.totalElements||0)})} refreshAudit(){this.auditPage.set(0);this.loadAudit()} goToAuditPage(page:number){if(page===this.auditPage()||page<0||page>=this.auditTotalPages())return;this.auditPage.set(page);this.loadAudit()} previousAuditPage(){this.goToAuditPage(this.auditPage()-1)} nextAuditPage(){this.goToAuditPage(this.auditPage()+1)}
  fetch(url:string,target:any){this.loading.set(true);this.http.get<any>(url).pipe(finalize(()=>this.loading.set(false)),catchError(e=>{this.notify(e.error?.message||'Could not load data');return of(null)})).subscribe(r=>{if(r===null)return;if(target&&typeof target.set==='function')target.set(r);else if(typeof target==='function')target(r)})}
- newProduct(){this.newCategoryMode=false;this.loadProductFormOptions();this.productDraft=this.emptyProduct();this.productDraft.discountPercent=0;this.productPrice=0;this.productCost=0;this.selectedImageName='';this.productDocuments=[];if(!this.contents().length)this.loadContent();this.modal.set({type:'product',kicker:'CATALOGUE',title:'Add a product'})} productHeightSummary(p:Product){const hs=Array.from(new Set((p.variants||[]).map(v=>v.heightMm).filter((v):v is number=>v!=null&&v>0))).sort((a,b)=>a-b);if(!hs.length){const m=(p.name||'').match(/(\d{3,4})\s*mm/i);return m?`${m[1]} mm`:'—'}return hs.length===1?`${hs[0]} mm`:`${hs[0]} – ${hs[hs.length-1]} mm (${hs.length} options)`} productWidthSummary(p:Product){const ws=Array.from(new Set((p.variants||[]).map(v=>v.widthMm).filter((v):v is number=>v!=null&&v>0))).sort((a,b)=>a-b);if(!ws.length)return'—';return ws.length===1?`${ws[0]} mm`:`${ws[0]} – ${ws[ws.length-1]} mm (${ws.length} options)`} viewProduct(p:Product){this.productDraft={...p,variants:(p.variants||[]).map(v=>({...v}))};this.modal.set({type:'productDetails',kicker:'PRODUCT DETAILS',title:p.name})} editProduct(p:Product){this.newCategoryMode=false;this.loadProductFormOptions();this.productDraft={...p,discountPercent:p.discountPercent!=null?p.discountPercent:20,variants:(p.variants||[]).map(v=>({...v}))};this.productPrice=p.priceMinor/100;this.productCost=(p.costMinor||0)/100;this.selectedImageName='';try{this.productDocuments=p.documentsJson?JSON.parse(p.documentsJson):[];if(!Array.isArray(this.productDocuments))this.productDocuments=[];}catch(e){this.productDocuments=[];}if(!this.contents().length)this.loadContent();if(p.staticContentSlug&&!this.productDraft.staticContentId){const match=this.contents().find(c=>c.slug===p.staticContentSlug);if(match)this.productDraft.staticContentId=match.id;}this.modal.set({type:'product',kicker:'CATALOGUE',title:'Edit product'})}
+ newProduct(){this.newCategoryMode=false;this.loadProductFormOptions();this.productDraft=this.emptyProduct();this.productDraft.discountPercent=0;this.productPrice=0;this.productCost=0;this.selectedImageName='';this.productDocuments=[];if(!this.contents().length)this.loadContent();if(!this.allProductsList().length)this.loadAllProductsForAssignment();this.loadTechnicalDraft(null);this.modal.set({type:'product',kicker:'CATALOGUE',title:'Add a product'})} productHeightSummary(p:Product){const hs=Array.from(new Set((p.variants||[]).map(v=>v.heightMm).filter((v):v is number=>v!=null&&v>0))).sort((a,b)=>a-b);if(!hs.length){const m=(p.name||'').match(/(\d{3,4})\s*mm/i);return m?`${m[1]} mm`:'—'}return hs.length===1?`${hs[0]} mm`:`${hs[0]} – ${hs[hs.length-1]} mm (${hs.length} options)`} productWidthSummary(p:Product){const ws=Array.from(new Set((p.variants||[]).map(v=>v.widthMm).filter((v):v is number=>v!=null&&v>0))).sort((a,b)=>a-b);if(!ws.length)return'—';return ws.length===1?`${ws[0]} mm`:`${ws[0]} – ${ws[ws.length-1]} mm (${ws.length} options)`} viewProduct(p:Product){this.productDraft={...p,variants:(p.variants||[]).map(v=>({...v}))};this.modal.set({type:'productDetails',kicker:'PRODUCT DETAILS',title:p.name})} editProduct(p:Product){this.newCategoryMode=false;this.loadProductFormOptions();this.productDraft={...p,discountPercent:p.discountPercent!=null?p.discountPercent:20,variants:(p.variants||[]).map(v=>({...v}))};this.productPrice=p.priceMinor/100;this.productCost=(p.costMinor||0)/100;this.selectedImageName='';try{this.productDocuments=p.documentsJson?JSON.parse(p.documentsJson):[];if(!Array.isArray(this.productDocuments))this.productDocuments=[];}catch(e){this.productDocuments=[];}if(!this.contents().length)this.loadContent();if(p.staticContentSlug&&!this.productDraft.staticContentId){const match=this.contents().find(c=>c.slug===p.staticContentSlug);if(match)this.productDraft.staticContentId=match.id;}if(!this.allProductsList().length)this.loadAllProductsForAssignment();this.loadTechnicalDraft(p);this.modal.set({type:'product',kicker:'CATALOGUE',title:'Edit product'})}
  uploadProductImage(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;if(file.size>5*1024*1024){this.notify('Image must be 5 MB or smaller');input.value='';return}const form=new FormData();form.append('file',file);this.uploadingImage.set(true);this.http.post<{url:string}>('/api/products/images',form).pipe(finalize(()=>this.uploadingImage.set(false)),catchError(e=>{this.notify(e.error?.message||'Image upload failed');input.value='';return of(null)})).subscribe(r=>{if(r){this.productDraft.imageUrl=r.url;this.selectedImageName=file.name;this.notify('Image uploaded')}})}
-  downloadProductImportSample(){const csv='sku,name,brand,category,description,price,cost,stock,lowStockThreshold,status,taxClass,shippingClass,imageUrl\nOXF-001,Oxford Cast Iron Designer Radiator,Hearth Luxury,Designer Radiators,Authentic Victorian aesthetic with high BTU heat output and bespoke finish options,795.00,380.00,15,3,PUBLISHED,STANDARD,STANDARD,https://images.unsplash.com/photo-1584622650111-993a426fbf0a?auto=format&fit=crop&w=1200&q=80\nCAM-002,Cambridge Brass Towel Rail,Hearth Luxury,Heated Towel Rails,Solid unlacquered brushed brass finish with generous rung spacing,420.00,195.00,25,5,PUBLISHED,STANDARD,STANDARD,https://images.unsplash.com/photo-1584622781564-1d987f7333c1?auto=format&fit=crop&w=1200&q=80\nVER-003,Verona Vertical Column Radiator,Terma,Vertical Radiators,Contemporary vertical design crafted for compact luxury interiors,550.00,260.00,12,4,PUBLISHED,STANDARD,STANDARD,https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=1200&q=80\nEL-004,Kyoto Smart Electric Radiator,Terma,Electric Radiators,Wi-Fi app enabled smart ceramic heating with daily schedule programming,680.00,310.00,18,4,PUBLISHED,STANDARD,STANDARD,https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1200&q=80\n';const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='hearth-product-import-sample.csv';link.click();URL.revokeObjectURL(url)}
+  downloadProductImportSample(){const csv='sku,name,brand,category,description,price,cost,stock,lowStockThreshold,status,taxClass,shippingClass,imageUrl,discountPercent,leadTime,template,overview,includedItems,features,specs,badges,galleryImages,documents,relatedSkus,pipeCentres,deliveryDetails,guaranteeDetails,hideOnStorefront\nOXF-001,Oxford Cast Iron Designer Radiator,Hearth Luxury,Designer Radiators,Authentic Victorian aesthetic with high BTU heat output,795.00,380.00,15,3,PUBLISHED,STANDARD,STANDARD,https://example.com/oxford.jpg,10,2-3 working days,radiator,Cast iron column radiator for period homes.,Wall brackets|Air vent|Blanking plug,High output: Cast iron holds heat for longer|Hand finished: Painted by hand,Material: Cast iron|Maximum working pressure: 6 bar,shield: {warranty} year guarantee|truck: Free UK delivery over £500,https://example.com/oxford-room.jpg|https://example.com/oxford-detail.jpg,Installation guide=https://example.com/oxford-install.pdf,TRV-01,offset:90,,10 year guarantee against manufacturing defects.,\nCAM-002,Cambridge Brass Towel Rail,Hearth Luxury,Heated Towel Rails,Solid unlacquered brushed brass finish,420.00,195.00,25,5,PUBLISHED,STANDARD,STANDARD,https://example.com/cambridge.jpg,0,,towel,,,,,,,,,,,,\nTRV-01,Chrome Angled TRV Valve Set,Hearth Luxury,Valves,Thermostatic radiator valve pair,29.99,12.00,40,5,PUBLISHED,STANDARD,STANDARD,,0,,valve,,2 x valves|Decorative shrouds,,Finish: Polished chrome,,,,,hidden,,,valveBundle\n';const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const link=document.createElement('a');link.href=url;link.download='hearth-product-import-sample.csv';link.click();URL.revokeObjectURL(url)}
   downloadExcelImportSample(){this.http.get('/api/products/import-workbook/sample',{responseType:'blob'}).subscribe({next:(blob)=>{const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='hearth-product-import-sample.xlsx';link.click();URL.revokeObjectURL(url)},error:()=>this.notify('Could not download sample Excel workbook')})}
- importProductsCsv(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;this.importingProducts.set(true);file.text().then(text=>{const rows=this.parseCsv(text);if(rows.length<2)throw new Error('The CSV does not contain any product rows');const headers=rows[0].map(x=>x.trim());const required=['sku','name','brand','category'];const missing=required.filter(x=>!headers.includes(x));if(missing.length)throw new Error('Missing required columns: '+missing.join(', '));const value=(row:string[],key:string)=>row[headers.indexOf(key)]?.trim()||'';const products=rows.slice(1).filter(row=>row.some(cell=>cell.trim())).map((row,index)=>{const number=(key:string,fallback=0)=>{const raw=value(row,key);const parsed=raw===''?fallback:Number(raw);if(!Number.isFinite(parsed)||parsed<0)throw new Error(`Invalid ${key} on row ${index+2}`);return parsed};return{sku:value(row,'sku'),name:value(row,'name'),brand:value(row,'brand'),category:value(row,'category'),description:value(row,'description'),priceMinor:Math.round(number('price')*100),costMinor:Math.round(number('cost')*100),stock:Math.round(number('stock')),lowStockThreshold:Math.round(number('lowStockThreshold',10)),status:(value(row,'status')||'PUBLISHED').toUpperCase(),taxClass:(value(row,'taxClass')||'STANDARD').toUpperCase(),shippingClass:(value(row,'shippingClass')||'STANDARD').toUpperCase(),imageUrl:value(row,'imageUrl')||undefined}});if(products.some(p=>!p.sku||!p.name||!p.brand||!p.category))throw new Error('SKU, name, brand and category are required on every row');this.http.post<any>('/api/products/import',products).pipe(finalize(()=>{this.importingProducts.set(false);input.value=''}),catchError(e=>{this.notify(e.error?.message||'Product import failed');return of(null)})).subscribe(result=>{if(result){this.productPage.set(0);this.notify(`Imported ${result.created} new and updated ${result.updated} products`);this.loadProducts()}})}).catch(e=>{this.importingProducts.set(false);input.value='';this.notify(e.message||'Could not read the CSV file')})}
+ importProductsCsv(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];if(!file)return;this.importingProducts.set(true);file.text().then(text=>{const rows=this.parseCsv(text);if(rows.length<2)throw new Error('The CSV does not contain any product rows');const headers=rows[0].map(x=>x.trim());const required=['sku','name','brand','category'];const missing=required.filter(x=>!headers.includes(x));if(missing.length)throw new Error('Missing required columns: '+missing.join(', '));const value=(row:string[],key:string)=>row[headers.indexOf(key)]?.trim()||'';const products=rows.slice(1).filter(row=>row.some(cell=>cell.trim())).map((row,index)=>{const number=(key:string,fallback=0)=>{const raw=value(row,key);const parsed=raw===''?fallback:Number(raw);if(!Number.isFinite(parsed)||parsed<0)throw new Error(`Invalid ${key} on row ${index+2}`);return parsed};return{sku:value(row,'sku'),name:value(row,'name'),brand:value(row,'brand'),category:value(row,'category'),description:value(row,'description'),priceMinor:Math.round(number('price')*100),costMinor:Math.round(number('cost')*100),stock:Math.round(number('stock')),lowStockThreshold:Math.round(number('lowStockThreshold',10)),status:(value(row,'status')||'PUBLISHED').toUpperCase(),taxClass:(value(row,'taxClass')||'STANDARD').toUpperCase(),shippingClass:(value(row,'shippingClass')||'STANDARD').toUpperCase(),imageUrl:value(row,'imageUrl')||undefined,importColumns:this.csvImportColumns(headers,row)}});if(products.some(p=>!p.sku||!p.name||!p.brand||!p.category))throw new Error('SKU, name, brand and category are required on every row');this.http.post<any>('/api/products/import',products).pipe(finalize(()=>{this.importingProducts.set(false);input.value=''}),catchError(e=>{this.notify(e.error?.message||'Product import failed');return of(null)})).subscribe(result=>{if(result){this.productPage.set(0);this.notify(`Imported ${result.created} new and updated ${result.updated} products`);this.loadProducts()}})}).catch(e=>{this.importingProducts.set(false);input.value='';this.notify(e.message||'Could not read the CSV file')})}
+ objectKeys(o:any):string[]{return o?Object.keys(o):[]}
+ /** Product-page cells from a CSV row, applied by the backend with the same rules as the Excel import. */
+ csvImportColumns(headers:string[],row:string[]):{[key:string]:string}{const allowed=new Set(['template','overview','includeditems','features','specs','sectiontitle','badges','galleryimages','documents','relatedskus','deliverydetails','guaranteedetails','pipecentres','schematicurl','hideonstorefront','showonstorefront','discountpercent','discount','availability','leadtime']);const out:{[key:string]:string}={};headers.forEach((h,i)=>{const k=(h||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(allowed.has(k)&&(row[i]||'').trim())out[k]=row[i].trim()});return out}
+ readonly importColumnGuide:{col:string;where:string;format:string;scope:string}[]=[
+  {col:'SKU',where:'Product Code (base). Excel rows with the same SKU become one product with variants',format:'Required',scope:'CSV + Excel'},
+  {col:'Name / Product Name',where:'Page title and breadcrumb',format:'Required',scope:'CSV + Excel'},
+  {col:'Brand',where:'Small label above the title',format:'Text',scope:'CSV + Excel'},
+  {col:'Category',where:'Breadcrumb and category menus',format:'Required to publish',scope:'CSV + Excel'},
+  {col:'Description',where:'Overview tab, first paragraph',format:'Text',scope:'CSV + Excel'},
+  {col:'Price',where:'Price panel (customers see it as the inc. VAT price)',format:'Number, e.g. 129.99',scope:'CSV + Excel'},
+  {col:'Discount Percent',where:'"Save x%" badge and Was / RRP price',format:'0 to 90',scope:'CSV + Excel'},
+  {col:'Image URL',where:'Main photo (Excel: per row = variant photo)',format:'URL',scope:'CSV + Excel'},
+  {col:'Stock / Lead Time',where:'Stock line under Add to Basket',format:'Number / text',scope:'CSV + Excel'},
+  {col:'EAN, Variant SKU',where:'Product Code and EAN for the picked size',format:'Text',scope:'Excel'},
+  {col:'Height, Width (mm)',where:'Height and Width buttons',format:'Number',scope:'Excel'},
+  {col:'Depth, Panel',where:'Specifications tab',format:'Number / text',scope:'Excel'},
+  {col:'Watts, BTU',where:'Quick specs strip and Specifications tab',format:'Number',scope:'Excel'},
+  {col:'Colour, Warranty',where:'Configure box; {warranty} in badges',format:'Text / years',scope:'Excel'},
+  {col:'Variant Images',where:'Thumbnails for that size',format:'URL|URL',scope:'Excel'},
+  {col:'Template',where:'Pre-fills spec rows, badges, pipe centres and switches',format:'radiator, towel, bathroom or valve',scope:'CSV + Excel'},
+  {col:'Overview',where:'Overview tab, second paragraph',format:'Text',scope:'CSV + Excel'},
+  {col:'Included Items',where:'Overview tab, "Included in the Box"',format:'Item|Item',scope:'CSV + Excel'},
+  {col:'Features',where:'Overview tab feature cards',format:'Title: description|Title: description',scope:'CSV + Excel'},
+  {col:'Specs',where:'Specifications tab rows',format:'Label: value|Label: value',scope:'CSV + Excel'},
+  {col:'Badges',where:'Icon row above Add to Basket (max 4)',format:'shield: text|truck: text (icons: shield, gear, en442, clock, truck, check, leaf, star)',scope:'CSV + Excel'},
+  {col:'Gallery Images',where:'More photos after the main image',format:'URL|URL',scope:'CSV + Excel'},
+  {col:'Documents',where:'Downloads in the Overview tab',format:'Title=URL|Title=URL',scope:'CSV + Excel'},
+  {col:'Related SKUs',where:'Compatible Valves & Kits tab',format:'SKU, SKU',scope:'CSV + Excel'},
+  {col:'Pipe Centres',where:'Quick specs strip and Specifications tab',format:'offset:90, hidden, or text such as 910 mm',scope:'CSV + Excel'},
+  {col:'Delivery Details / Guarantee Details',where:'Delivery & Guarantee tab cards',format:'Text',scope:'CSV + Excel'},
+  {col:'Hide On Storefront / Show On Storefront',where:'Turns parts of the page off or on',format:'ean, colour, availability, leadTime, buyingGuide, badges, valveBundle, outputRows, installationRows, documents, relatedTab, specs',scope:'CSV + Excel'}
+ ];
  parseCsv(text:string){const rows:string[][]=[];let row:string[]=[],cell='',quoted=false;for(let i=0;i<text.length;i++){const char=text[i];if(char==='"'){if(quoted&&text[i+1]==='"'){cell+='"';i++}else quoted=!quoted}else if(char===','&&!quoted){row.push(cell);cell=''}else if((char==='\n'||char==='\r')&&!quoted){if(char==='\r'&&text[i+1]==='\n')i++;row.push(cell);if(row.some(x=>x.length))rows.push(row);row=[];cell=''}else cell+=char}row.push(cell);if(row.some(x=>x.length))rows.push(row);return rows}
- saveProduct(){this.saving.set(true);this.productDraft.priceMinor=Math.round(this.productPrice*100);this.productDraft.discountPercent=Number(this.productDraft.discountPercent!=null?this.productDraft.discountPercent:0);this.productDraft.documentsJson=JSON.stringify((this.productDocuments||[]).filter(d=>(d.title&&d.title.trim())||(d.url&&d.url.trim())));if(this.productDraft.variants.length){if(!this.productDraft.unlimitedStock){this.productDraft.stock=this.productDraft.variants.reduce((sum,v)=>sum+(v.unlimitedStock?0:(Number(v.stock)||0)),0);}this.productDraft.variants.forEach(v=>{v.variantSku=v.variantSku.trim();v.ean=(v.ean||'').replace(/\D/g,'');v.priceMinor=Number(v.priceMinor)||this.productDraft.priceMinor;v.discountPercent=Number(v.discountPercent)||0;if(v.unlimitedStock)v.stock=9999;})}const missingSku=this.productDraft.variants.findIndex(v=>!v.variantSku);if(missingSku>=0){this.saving.set(false);this.notify(`Variant ${missingSku+1} requires a unique Variant SKU`);return;}if(this.productDraft.priceMinor<=0&&this.productDraft.variants.length){const prices=this.productDraft.variants.map(v=>Number(v.priceMinor)||0).filter(x=>x>0);if(prices.length){this.productDraft.priceMinor=Math.min(...prices);this.productPrice=this.productDraft.priceMinor/100;}}if(this.productDraft.status==='PUBLISHED'){const missing=[!(this.productDraft.category||'').trim()?'a category':'',this.productDraft.priceMinor<=0?'a price above £0 (on the product or a variant)':''].filter(Boolean);if(missing.length){this.saving.set(false);this.notify('To publish, add '+missing.join(' and ')+', or set the status to DRAFT');return;}}const id=this.productDraft.id;this.http.request(id?'PUT':'POST',id?`/api/products/${id}`:'/api/products',{body:this.productDraft}).pipe(finalize(()=>this.saving.set(false)),catchError(e=>{this.notify(e.error?.message||'Product could not be saved');return of(null)})).subscribe(r=>{if(r){this.closeModal();this.notify('Product saved and synced to storefront');this.loadProducts()}})}
+ saveProduct(){if(!this.commitTechnicalDraft())return;this.saving.set(true);this.productDraft.priceMinor=Math.round(this.productPrice*100);this.productDraft.discountPercent=Number(this.productDraft.discountPercent!=null?this.productDraft.discountPercent:0);this.productDraft.documentsJson=JSON.stringify((this.productDocuments||[]).filter(d=>(d.title&&d.title.trim())||(d.url&&d.url.trim())));if(this.productDraft.variants.length){if(!this.productDraft.unlimitedStock){this.productDraft.stock=this.productDraft.variants.reduce((sum,v)=>sum+(v.unlimitedStock?0:(Number(v.stock)||0)),0);}this.productDraft.variants.forEach(v=>{v.variantSku=v.variantSku.trim();v.ean=(v.ean||'').replace(/\D/g,'');v.priceMinor=Number(v.priceMinor)||this.productDraft.priceMinor;v.discountPercent=Number(v.discountPercent)||0;if(v.unlimitedStock)v.stock=9999;})}const missingSku=this.productDraft.variants.findIndex(v=>!v.variantSku);if(missingSku>=0){this.saving.set(false);this.notify(`Variant ${missingSku+1} requires a unique Variant SKU`);return;}if(this.productDraft.priceMinor<=0&&this.productDraft.variants.length){const prices=this.productDraft.variants.map(v=>Number(v.priceMinor)||0).filter(x=>x>0);if(prices.length){this.productDraft.priceMinor=Math.min(...prices);this.productPrice=this.productDraft.priceMinor/100;}}if(this.productDraft.status==='PUBLISHED'){const missing=[!(this.productDraft.category||'').trim()?'a category':'',this.productDraft.priceMinor<=0?'a price above £0 (on the product or a variant)':''].filter(Boolean);if(missing.length){this.saving.set(false);this.notify('To publish, add '+missing.join(' and ')+', or set the status to DRAFT');return;}}const id=this.productDraft.id;this.http.request(id?'PUT':'POST',id?`/api/products/${id}`:'/api/products',{body:this.productDraft}).pipe(finalize(()=>this.saving.set(false)),catchError(e=>{this.notify(e.error?.message||'Product could not be saved');return of(null)})).subscribe(r=>{if(r){this.closeModal();this.notify('Product saved and synced to storefront');this.loadProducts()}})}
  newCustomer(){this.customerDraft={name:'',email:'',phone:'',city:'',status:'ACTIVE',marketingConsent:false,adminNotes:''};this.modal.set({type:'customer',kicker:'CUSTOMERS',title:'Create customer'})} saveCustomer(){this.http.post('/api/customers',this.customerDraft).subscribe(()=>{this.closeModal();this.notify('Customer created');this.loadCustomers()})} toggleCustomerStatus(c:any){const nextAction=c.status==='ACTIVE'?'deactivate':'activate';if(!confirm(`Are you sure you want to ${nextAction} customer "${c.name}" (${c.email})?`))return;this.http.put<any>(`/api/customers/${c.id}/toggle-status`,{}).subscribe({next:(res)=>{this.notify(`Customer ${res.name} is now ${res.status} (synced to storefront)`);this.loadCustomers()},error:(e)=>this.notify(e.error?.message||'Failed to update customer status')})}
  loadPurchaseOrders(){this.fetch('/api/purchase-orders',this.purchaseOrders)}
 
@@ -2370,6 +2667,9 @@ applyMediaPicker(url: string){
   } else if (this.mediaPickerTarget?.type === 'banner') {
     this.bannerDraft.imageUrl = url;
     this.notify('Banner image selected');
+  } else if (this.mediaPickerTarget?.type === 'productGallery') {
+    if (!this.productTechnicalData.gallery.includes(url)) this.productTechnicalData.gallery.push(url);
+    this.notify('Added to product gallery');
   } else if (this.mediaPickerTarget?.type === 'technicalSchematic') {
     this.productTechnicalData.schematic.imageUrl = url;
     this.notify('Existing schematic image selected');
@@ -2613,18 +2913,121 @@ uploadDocFile(event: any, doc: { title: string; url: string }) {
   });
 }
 
+// ---------------------------------------------------------------------------
+// Product studio: technical content model (stored in technicalDataJson).
+// version 2 = edited in the storefront-shaped editor. The storefront keeps its
+// older automatic behaviour for products that have not been saved in it yet.
+// ---------------------------------------------------------------------------
+static readonly LEGACY_SPEC_ROWS:TechnicalSpecItem[]=[
+  {label:'Maximum working pressure',value:'10.0 Bar (145 psi)'},
+  {label:'Factory test pressure',value:'13.0 Bar (188 psi)'},
+  {label:'Maximum operating water temp',value:'95°C'},
+  {label:'Material specification',value:'Premium Grade Cold-Rolled Carbon Steel (BS EN 10130)'},
+  {label:'Surface finish',value:'RAL 9016 Traffic White Electrostatically Powder Coated'},
+  {label:'Tapping connections',value:'4 × 1/2" BSP Female Threaded Connections (Air Vent / Drain / Flow / Return)'},
+  {label:'System compatibility',value:'Central heating systems: Combi, System Boilers, Heat Pumps, Open/Closed circuits'},
+  {label:'Manufacturer guarantee',value:'10-Year Full Replacement Guarantee'}
+];
+static readonly LEGACY_BADGES:TechnicalBadge[]=[
+  {icon:'shield',text:'Industry-leading {warranty} year guarantee'},
+  {icon:'gear',text:'Superior 1.5mm steel'},
+  {icon:'en442',text:'EN442 Certified for peace of mind'},
+  {icon:'clock',text:'Quality assured - Tested to 10 bar'}
+];
+readonly psBadgeIcons=[{id:'shield',label:'Shield (guarantee)'},{id:'gear',label:'Gear (build quality)'},{id:'en442',label:'EN 442 mark'},{id:'clock',label:'Clock (tested / fast)'},{id:'truck',label:'Truck (delivery)'},{id:'check',label:'Tick'},{id:'leaf',label:'Leaf (efficiency)'},{id:'star',label:'Star'}];
+readonly psDisplayOptions:{key:string;label:string;where:string}[]=[
+  {key:'ean',label:'EAN / barcode',where:'Next to the product code'},
+  {key:'colour',label:'Colour / finish',where:'Configure box, under the size buttons'},
+  {key:'availability',label:'Availability',where:'Stock line under Add to Basket'},
+  {key:'leadTime',label:'Lead time',where:'Stock line under Add to Basket'},
+  {key:'buyingGuide',label:'Buying guide link',where:'Under the price'},
+  {key:'badges',label:'Trust badges',where:'Icon row above Add to Basket'},
+  {key:'valveBundle',label:'Matching valves offer',where:'Box under the configurator'},
+  {key:'outputRows',label:'Heat output (BTU / Watts)',where:'Quick specs strip and Specifications tab'},
+  {key:'installationRows',label:'Wall-to-pipe and projection rows',where:'Specifications tab (calculated from panel and depth)'},
+  {key:'documents',label:'Downloads (PDF documents)',where:'Overview tab'},
+  {key:'relatedTab',label:'Compatible valves & kits tab',where:'Product tabs'}
+];
+readonly psTabs=[{id:'overview',label:'Overview & Highlights'},{id:'specs',label:'Technical Specifications'},{id:'diagram',label:'Dimensions & Schematic'},{id:'delivery',label:'Delivery & Guarantee'},{id:'valves',label:'Compatible Valves & Kits'},{id:'reviews',label:'Customer Reviews'}];
+readonly psAvailabilityCodes=['IN_STOCK','LEAD TIME','AVAILABLE_TO_ORDER','MADE_TO_ORDER','BACKORDER'];
+psTab=signal('overview');
+psActive=signal('');
+psVariantIndex=signal(0);
+psActiveImage=signal('');
+psPreviewOpen=signal(true);
+psGalleryUrl='';
+psRelatedSearch='';
+
+defaultDisplay():{[key:string]:boolean}{
+  return {ean:true,colour:true,availability:true,leadTime:true,buyingGuide:true,badges:true,valveBundle:false,outputRows:true,installationRows:false,documents:true,relatedTab:true};
+}
+
 emptyTechnicalData(): ProductTechnicalData {
-  return {enabled:true,template:'radiator',sectionTitle:'Technical specifications',overview:'',deliveryDetails:'',guaranteeDetails:'',relatedSkus:'',includedItems:[],features:[],specs:[
-    {label:'Material',value:''},{label:'Finish',value:''},{label:'Working pressure',value:''},{label:'Guarantee',value:''}
-  ],dimensions:{height:'',width:'',depth:'',pipeCentres:''},schematic:{imageUrl:'',displayWidth:900,displayHeight:600,alt:'Product dimensional drawing',caption:''}};
+  return {version:2,display:this.defaultDisplay(),badges:[],gallery:[],pipeCentres:{mode:'hidden',offsetMm:90,text:''},
+    enabled:true,template:'custom',sectionTitle:'Technical specifications',overview:'',deliveryDetails:'',guaranteeDetails:'',relatedSkus:'',includedItems:[],features:[],specs:[],
+    dimensions:{height:'',width:'',depth:'',pipeCentres:''},schematic:{imageUrl:'',displayWidth:900,displayHeight:600,alt:'Product dimensional drawing',caption:''}};
+}
+
+/** Reads technicalDataJson into the editor. Older products are converted so that
+ *  every value the storefront currently shows for them is visible (and editable) here. */
+loadTechnicalDraft(p:Product|null){
+  let parsed:any=null;
+  try{parsed=p?.technicalDataJson?JSON.parse(p.technicalDataJson):null;}catch{parsed=null;}
+  if(!parsed||typeof parsed!=='object')parsed=null;
+  const base=this.emptyTechnicalData();
+  if(!p||!p.id){
+    // New product: start from the radiator template so the page is complete by default.
+    this.productTechnicalData=base;this.productTechnicalData.template='radiator';this.applyTechnicalTemplate(true);
+  } else if(parsed&&(parsed.version||0)>=2){
+    this.productTechnicalData={...base,...parsed,
+      display:{...this.defaultDisplay(),...(parsed.display||{})},
+      badges:Array.isArray(parsed.badges)?parsed.badges:[],gallery:Array.isArray(parsed.gallery)?parsed.gallery:[],
+      pipeCentres:{...base.pipeCentres,...(parsed.pipeCentres||{})},
+      dimensions:{...base.dimensions,...(parsed.dimensions||{})},schematic:{...base.schematic,...(parsed.schematic||{})},
+      specs:Array.isArray(parsed.specs)?parsed.specs:[],includedItems:Array.isArray(parsed.includedItems)?parsed.includedItems:[],features:Array.isArray(parsed.features)?parsed.features:[]};
+  } else {
+    this.productTechnicalData=this.migrateLegacyTechnicalData(parsed,p);
+  }
+  this.psTab.set('overview');this.psActive.set('');this.psVariantIndex.set(0);this.psActiveImage.set('');this.psGalleryUrl='';
+  this.templateCreatorOpen.set(false);this.technicalTemplateName='';
+}
+
+migrateLegacyTechnicalData(parsed:any,p:Product):ProductTechnicalData{
+  const td=this.emptyTechnicalData();
+  const old=parsed||{};
+  Object.assign(td,{template:old.template||'radiator',sectionTitle:old.sectionTitle||'Technical specifications',overview:old.overview||'',
+    deliveryDetails:old.deliveryDetails||'',guaranteeDetails:old.guaranteeDetails||'',relatedSkus:old.relatedSkus||'',
+    includedItems:Array.isArray(old.includedItems)?old.includedItems:[],features:Array.isArray(old.features)?old.features:[],
+    schematic:{...td.schematic,...(old.schematic||{})},showGeneratedSchematic:!!old.showGeneratedSchematic});
+  const legacyEnabled=!!old.enabled;
+  td.specs=legacyEnabled?(Array.isArray(old.specs)?old.specs.map((x:any)=>({label:x.label||'',value:x.value||''})):[]):App.LEGACY_SPEC_ROWS.map(x=>({...x}));
+  // Height/width/depth now come from the variants only; keep any typed value that variants do not cover.
+  const dims=old.dimensions||{};const vs=p.variants||[];
+  if(dims.height&&!vs.some(v=>v.heightMm))td.specs.push({label:'Height',value:dims.height});
+  if(dims.width&&!vs.some(v=>v.widthMm))td.specs.push({label:'Width',value:dims.width});
+  if(dims.depth&&!vs.some(v=>v.depthMm))td.specs.push({label:'Depth',value:dims.depth});
+  td.pipeCentres=dims.pipeCentres?{mode:'fixed',offsetMm:90,text:dims.pipeCentres}:{mode:'offset',offsetMm:90,text:''};
+  td.badges=App.LEGACY_BADGES.map(b=>({...b}));
+  const cat=p.category||'';
+  td.display={...this.defaultDisplay(),
+    valveBundle:cat.includes('Radiator')||cat.includes('Heating')||cat.includes('Towel'),
+    installationRows:!legacyEnabled,ean:true};
+  td.enabled=true;
+  td.autoGallery=true;
+  td.version=2;
+  return td;
 }
 
 loadTechnicalTemplates():TechnicalTemplate[]{
+  const radiatorBadges=App.LEGACY_BADGES;
+  const towelBadges=[{icon:'shield',text:'{warranty} year guarantee'},{icon:'check',text:'Fast, even towel drying'},{icon:'clock',text:'Pressure tested before dispatch'}];
+  const valveBadges=[{icon:'shield',text:'{warranty} year guarantee'},{icon:'check',text:'Fits standard 15mm pipework'}];
+  const none={height:'',width:'',depth:'',pipeCentres:''};
   const defaults:TechnicalTemplate[]=[
-    {id:'radiator',name:'Radiator',specs:[{label:'Material',value:'Steel'},{label:'Finish',value:'Powder coated'},{label:'Maximum working pressure',value:'10 bar'},{label:'Connections',value:'½″ BSP'},{label:'Guarantee',value:'10 years'}],dimensions:{height:'',width:'',depth:'',pipeCentres:''}},
-    {id:'towel',name:'Towel radiator',specs:[{label:'Material',value:'Steel'},{label:'Finish',value:'Powder coated'},{label:'Connections',value:'½″ BSP'},{label:'Fuel type',value:'Central heating'},{label:'Guarantee',value:'5 years'}],dimensions:{height:'',width:'',depth:'',pipeCentres:''}},
-    {id:'bathroom',name:'Bathroom product',specs:[{label:'Material',value:''},{label:'Finish',value:''},{label:'Installation type',value:''},{label:'Waste included',value:''},{label:'Guarantee',value:''}],dimensions:{height:'',width:'',depth:'',pipeCentres:''}},
-    {id:'valve',name:'Valve / accessory',specs:[{label:'Material',value:'Brass'},{label:'Finish',value:''},{label:'Connection size',value:'½″ BSP'},{label:'Valve type',value:''},{label:'Guarantee',value:''}],dimensions:{height:'',width:'',depth:'',pipeCentres:''}}
+    {id:'radiator',name:'Radiator',specs:App.LEGACY_SPEC_ROWS,dimensions:none,badges:radiatorBadges,pipeCentres:{mode:'offset',offsetMm:90,text:''},display:{valveBundle:true,outputRows:true,installationRows:true,relatedTab:true}},
+    {id:'towel',name:'Towel radiator',specs:[{label:'Material',value:'Steel'},{label:'Finish',value:'Powder coated'},{label:'Connections',value:'½″ BSP'},{label:'Fuel type',value:'Central heating'},{label:'Maximum working pressure',value:'10 bar'},{label:'Guarantee',value:'5 years'}],dimensions:none,badges:towelBadges,pipeCentres:{mode:'offset',offsetMm:50,text:''},display:{valveBundle:true,outputRows:true,installationRows:false,relatedTab:true}},
+    {id:'bathroom',name:'Bathroom product',specs:[{label:'Material',value:''},{label:'Finish',value:''},{label:'Installation type',value:''},{label:'Waste included',value:''},{label:'Guarantee',value:''}],dimensions:none,badges:[{icon:'shield',text:'{warranty} year guarantee'},{icon:'truck',text:'Tracked UK delivery'}],pipeCentres:{mode:'hidden',offsetMm:90,text:''},display:{valveBundle:false,outputRows:false,installationRows:false,relatedTab:false}},
+    {id:'valve',name:'Valve / accessory',specs:[{label:'Material',value:'Brass'},{label:'Finish',value:''},{label:'Connection size',value:'½″ BSP'},{label:'Valve type',value:''},{label:'Guarantee',value:''}],dimensions:none,badges:valveBadges,pipeCentres:{mode:'hidden',offsetMm:90,text:''},display:{valveBundle:false,outputRows:false,installationRows:false,relatedTab:false}}
   ];
   try{const saved=JSON.parse(localStorage.getItem('thp_technical_templates')||'[]');return defaults.concat(Array.isArray(saved)?saved:[])}catch{return defaults}
 }
@@ -2632,8 +3035,11 @@ loadTechnicalTemplates():TechnicalTemplate[]{
 saveCurrentTechnicalTemplate(){
   const name=this.technicalTemplateName.trim();if(!name)return;
   const custom=this.technicalTemplates().filter(t=>t.id.startsWith('custom-'));
-  const template:TechnicalTemplate={id:'custom-'+Date.now(),name,specs:this.productTechnicalData.specs.map(s=>({...s})),dimensions:{...this.productTechnicalData.dimensions}};
-  const updated=[...this.technicalTemplates(),template];this.technicalTemplates.set(updated);localStorage.setItem('thp_technical_templates',JSON.stringify([...custom,template]));this.productTechnicalData.template=template.id;this.technicalTemplateName='';this.templateCreatorOpen.set(false);this.notify('Reusable technical template created');
+  const d=this.productTechnicalData.display;
+  const template:TechnicalTemplate={id:'custom-'+Date.now(),name,specs:this.productTechnicalData.specs.map(s=>({label:s.label,value:s.value})),dimensions:{...this.productTechnicalData.dimensions},
+    badges:this.productTechnicalData.badges.map(b=>({...b})),pipeCentres:{...this.productTechnicalData.pipeCentres},
+    display:{valveBundle:!!d['valveBundle'],outputRows:!!d['outputRows'],installationRows:!!d['installationRows'],relatedTab:!!d['relatedTab']}};
+  const updated=[...this.technicalTemplates(),template];this.technicalTemplates.set(updated);localStorage.setItem('thp_technical_templates',JSON.stringify([...custom,template]));this.productTechnicalData.template=template.id;this.technicalTemplateName='';this.templateCreatorOpen.set(false);this.notify('Template saved. Pick it for future products to pre-fill specs and badges.');
 }
 isCustomTechnicalTemplate(){return(this.productTechnicalData.template||'').startsWith('custom-')}
 deleteCurrentTechnicalTemplate(){
@@ -2641,35 +3047,127 @@ deleteCurrentTechnicalTemplate(){
   const id=this.productTechnicalData.template;const updated=this.technicalTemplates().filter(t=>t.id!==id);this.technicalTemplates.set(updated);localStorage.setItem('thp_technical_templates',JSON.stringify(updated.filter(t=>t.id.startsWith('custom-'))));this.productTechnicalData.template='custom';this.notify('Technical template deleted');
 }
 
-openTechnicalEditor() {
-  try {
-    const parsed=this.productDraft.technicalDataJson?JSON.parse(this.productDraft.technicalDataJson):null;
-    this.productTechnicalData=parsed&&typeof parsed==='object'?{
-      ...this.emptyTechnicalData(),...parsed,
-      dimensions:{...this.emptyTechnicalData().dimensions,...(parsed.dimensions||{})},
-      schematic:{...this.emptyTechnicalData().schematic,...(parsed.schematic||{})},
-      specs:Array.isArray(parsed.specs)?parsed.specs:[],
-      includedItems:Array.isArray(parsed.includedItems)?parsed.includedItems:[],
-      features:Array.isArray(parsed.features)?parsed.features:[]
-    }:this.emptyTechnicalData();
-  } catch { this.productTechnicalData=this.emptyTechnicalData(); }
-  this.templateCreatorOpen.set(false);this.technicalTemplateName='';
-  this.technicalEditorOpen.set(true);
-}
-
-applyTechnicalTemplate() {
-  if(this.productTechnicalData.template==='custom'){this.productTechnicalData.specs=[];this.productTechnicalData.dimensions={height:'',width:'',depth:'',pipeCentres:''};return}
-  const template=this.technicalTemplates().find(t=>t.id===this.productTechnicalData.template);if(!template)return;
-  this.productTechnicalData.specs=template.specs.map(x=>({label:x.label,value:'',hint:x.value||x.hint||''}));this.productTechnicalData.dimensions={...template.dimensions};
+/** Pre-fills spec rows, badges, pipe-centre rule and section switches from the chosen template. */
+applyTechnicalTemplate(silent=false) {
+  const td=this.productTechnicalData;
+  if(td.template==='custom')return;
+  const template=this.technicalTemplates().find(t=>t.id===td.template);if(!template)return;
+  const hasContent=td.specs.some(x=>(x.value||'').trim())||td.badges.length>0;
+  if(!silent&&hasContent&&!confirm(`Replace this product's specification rows and badges with the "${template.name}" template?`))return;
+  td.specs=template.specs.map(x=>({label:x.label,value:x.value||''}));
+  td.badges=(template.badges||[]).map(b=>({...b}));
+  if(template.pipeCentres)td.pipeCentres={...template.pipeCentres};
+  td.display={...td.display,...(template.display||{})};
 }
 
 addTechnicalSpec(){this.productTechnicalData.specs.push({label:'',value:''})}
 removeTechnicalSpec(index:number){this.productTechnicalData.specs.splice(index,1)}
-saveTechnicalEditor(){
-  this.productTechnicalData.specs=this.productTechnicalData.specs.filter(x=>x.label.trim()||x.value.trim()).map(x=>({label:x.label,value:x.value}));
-  this.productDraft.technicalDataJson=JSON.stringify(this.productTechnicalData);
-  this.technicalEditorOpen.set(false);
-  this.notify('Technical specification saved to this product');
+moveItem(list:any[],index:number,delta:number){const to=index+delta;if(to<0||to>=list.length)return;const [x]=list.splice(index,1);list.splice(to,0,x)}
+
+/** Writes the editor state back into productDraft.technicalDataJson (called on save). */
+commitTechnicalDraft():boolean{
+  const td=this.productTechnicalData;
+  td.version=2;
+  td.specs=td.specs.filter(x=>(x.label||'').trim()||(x.value||'').trim()).map(x=>({label:(x.label||'').trim(),value:(x.value||'').trim()}));
+  td.includedItems=td.includedItems.map(x=>(x||'').trim()).filter(Boolean);
+  td.features=td.features.filter(f=>(f.title||'').trim()||(f.description||'').trim());
+  td.badges=td.badges.filter(b=>(b.text||'').trim());
+  td.gallery=td.gallery.map(x=>(x||'').trim()).filter(Boolean);
+  td.productAvailability=this.productDraft.availability||'';
+  td.productLeadTime=this.productDraft.leadTime||'';
+  const json=JSON.stringify(td);
+  if(json.length>16000){this.notify(`Product content is too long to save (${json.length} of 16,000 characters). Shorten the overview, features or spec rows.`);return false}
+  this.productDraft.technicalDataJson=json;
+  return true;
+}
+
+// ---- Live preview helpers (mirror the storefront product page) ----------
+psShow(key:string){return this.productTechnicalData.display?.[key]!==false}
+psFocus(area:string){this.psActive.set(area)}
+psGoTo(area:string,tab?:string){
+  this.psActive.set(area);
+  if(tab)this.psTab.set(tab);
+  setTimeout(()=>{const el=document.getElementById('ps-f-'+area);if(!el)return;el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.remove('ps-flash');void el.offsetWidth;el.classList.add('ps-flash');const input=el.querySelector('input,select,textarea') as HTMLElement|null;input?.focus({preventScroll:true});},30);
+}
+psVariant():ProductVariant|null{const vs=this.productDraft.variants||[];return vs[this.psVariantIndex()]||vs[0]||null}
+psHeights():number[]{return Array.from(new Set((this.productDraft.variants||[]).map(v=>Number(v.heightMm)).filter(x=>x>0))).sort((a,b)=>a-b)}
+psWidths():number[]{const h=this.psVariant()?.heightMm;const vs=(this.productDraft.variants||[]).filter(v=>!h||Number(v.heightMm)===Number(h));return Array.from(new Set(vs.map(v=>Number(v.widthMm)).filter(x=>x>0))).sort((a,b)=>a-b)}
+psChoose(height:number|null,width:number|null){
+  const vs=this.productDraft.variants||[];const cur=this.psVariant();
+  const h=height??(cur?.heightMm!=null?Number(cur.heightMm):null);const w=width??(cur?.widthMm!=null?Number(cur.widthMm):null);
+  let i=vs.findIndex(v=>(h==null||Number(v.heightMm)===h)&&(w==null||Number(v.widthMm)===w));
+  if(i<0)i=vs.findIndex(v=>h==null||Number(v.heightMm)===h);
+  if(i>=0){this.psVariantIndex.set(i);this.psActiveImage.set('')}
+}
+psSelectVariant(i:number){this.psVariantIndex.set(i);this.psActiveImage.set('')}
+psPrice():number{const v=this.psVariant();const minor=v&&Number(v.priceMinor)>0?Number(v.priceMinor):Math.round((Number(this.productPrice)||0)*100);return minor/100}
+psDiscount():number{const v=this.psVariant();const d=v&&v.discountPercent!=null&&v.discountPercent!==('' as any)?Number(v.discountPercent):Number(this.productDraft.discountPercent);return Number.isFinite(d)?d:0}
+psWas():number{const d=this.psDiscount();const p=this.psPrice();if(!d||d<=0||d>=100)return p;return Math.round(p/(1-d/100))}
+psSku(){return this.psVariant()?.variantSku||this.productDraft.sku||'—'}
+psEan(){return(this.psVariant()?.ean||'').trim()}
+psColour(){return(this.psVariant()?.colour||'').trim()}
+psPanel(){return(this.psVariant()?.panel||'').trim()}
+psWarranty(){const v=this.psVariant();return v?.warrantyYears?String(v.warrantyYears):''}
+psPipeCentres():string{const r=this.productTechnicalData.pipeCentres;if(!r||r.mode==='hidden')return'';if(r.mode==='fixed')return r.text||'';const w=Number(this.psVariant()?.widthMm)||0;if(!w)return'';const off=Number(r.offsetMm)||0;return `${w-off} mm (or ${w} mm with bottom tapping)`}
+psBadgeText(b:TechnicalBadge){return(b.text||'').replace(/\{warranty\}/g,this.psWarranty())}
+psBadges():TechnicalBadge[]{const w=this.psWarranty();return this.productTechnicalData.badges.filter(b=>(b.text||'').trim()&&(w||!(b.text||'').includes('{warranty}')))}
+psInStock(){const v=this.psVariant();if(v)return !!v.unlimitedStock||Number(v.stock)>0;return !!this.productDraft.unlimitedStock||Number(this.productDraft.stock)>0}
+psAvailabilityLabel(code?:string){const c=(code||'').toUpperCase().replace(/\s+/g,'_');const map:{[k:string]:string}={IN_STOCK:'In stock, ready to dispatch',LEAD_TIME:'Made to order (lead time applies)',AVAILABLE_TO_ORDER:'Available to order',MADE_TO_ORDER:'Made to order',BACKORDER:'On back order'};return map[c]||(code||'')}
+psAvailability(){const a=this.psVariant()?.availability||this.productDraft.availability||'';return(!this.psInStock()&&a.toUpperCase()==='IN_STOCK')?'':a}
+psLeadTime(){return(this.psVariant()?.leadTime||this.productDraft.leadTime||'').trim()}
+psGallery():string[]{
+  const list:string[]=[];const add=(u?:string|null)=>{const x=(u||'').trim();if(x&&!list.includes(x))list.push(x)};
+  add(this.productDraft.imageUrl);this.productTechnicalData.gallery.forEach(add);
+  const v=this.psVariant();if(v){add(v.imageUrl);this.psExtraImages(v).forEach(add)}
+  add(this.productTechnicalData.schematic?.imageUrl);
+  return list;
+}
+psExtraImages(v:ProductVariant):string[]{const raw=(v.imageUrlsJson||'').trim();if(!raw)return[];try{const j=JSON.parse(raw);if(Array.isArray(j))return j.map(String).filter(Boolean)}catch{}return raw.split(',').map(x=>x.trim()).filter(Boolean)}
+psHeroImage(){const g=this.psGallery();const a=this.psActiveImage();return a&&g.includes(a)?a:(this.psVariant()?.imageUrl||g[0]||'')}
+psGuide(){const id=this.productDraft.staticContentId;return id==null?null:this.contents().find(c=>String(c.id)===String(id))||null}
+psDocs(){return(this.productDocuments||[]).filter(d=>(d.title||'').trim()||(d.url||'').trim())}
+psRelatedSkus():string[]{return(this.productTechnicalData.relatedSkus||'').split(',').map(x=>x.trim()).filter(Boolean)}
+psRelatedProduct(sku:string){const s=sku.toUpperCase();return this.allProductsList().find((p:any)=>(p.sku||'').toUpperCase()===s)||this.products().find(p=>(p.sku||'').toUpperCase()===s)||null}
+psRelatedOptions(){const q=this.psRelatedSearch.trim().toLowerCase();if(q.length<2)return[];const taken=this.psRelatedSkus().map(x=>x.toUpperCase());return this.allProductsList().filter((p:any)=>p.sku&&p.sku!==this.productDraft.sku&&!taken.includes(p.sku.toUpperCase())&&((p.sku||'').toLowerCase().includes(q)||(p.name||'').toLowerCase().includes(q))).slice(0,8)}
+psAddRelated(sku:string){const list=this.psRelatedSkus();if(!list.includes(sku))list.push(sku);this.productTechnicalData.relatedSkus=list.join(', ');this.psRelatedSearch=''}
+psRemoveRelated(sku:string){this.productTechnicalData.relatedSkus=this.psRelatedSkus().filter(x=>x!==sku).join(', ')}
+psAddGalleryUrl(){const u=this.psGalleryUrl.trim();if(!u)return;if(!this.productTechnicalData.gallery.includes(u))this.productTechnicalData.gallery.push(u);this.psGalleryUrl=''}
+uploadGalleryImage(event:Event){
+  const input=event.target as HTMLInputElement;const files=Array.from(input.files||[]);if(!files.length)return;
+  const tooBig=files.find(f=>f.size>5*1024*1024);if(tooBig){this.notify(`${tooBig.name} is larger than 5 MB`);input.value='';return}
+  this.uploadingImage.set(true);
+  forkJoin(files.map(f=>{const form=new FormData();form.append('file',f);return this.http.post<{url:string}>('/api/products/images',form).pipe(catchError(()=>of(null)))}))
+    .pipe(finalize(()=>{this.uploadingImage.set(false);input.value=''}))
+    .subscribe(results=>{const urls=results.filter(r=>r?.url).map(r=>r!.url);urls.forEach(u=>{if(!this.productTechnicalData.gallery.includes(u))this.productTechnicalData.gallery.push(u)});this.notify(urls.length===files.length?`Added ${urls.length} gallery image(s)`:`Added ${urls.length} of ${files.length} images; some uploads failed`)});
+}
+psSpecPreviewRows():{label:string;value:string;auto:boolean;key?:string}[]{
+  const v=this.psVariant();const rows:{label:string;value:string;auto:boolean;key?:string}[]=[];
+  rows.push({label:'Manufacturer / Brand',value:this.productDraft.brand||'—',auto:true,key:'brand'});
+  rows.push({label:'Product Code / SKU',value:this.psSku(),auto:true,key:'variants'});
+  if(this.psShow('ean')&&this.psEan())rows.push({label:'Barcode (EAN-13)',value:this.psEan(),auto:true,key:'variants'});
+  if(this.psPanel())rows.push({label:'Radiator Type / Convector Panel',value:this.psPanel(),auto:true,key:'variants'});
+  if(v?.heightMm)rows.push({label:'Height (H)',value:v.heightMm+' mm',auto:true,key:'variants'});
+  if(v?.widthMm)rows.push({label:'Width / Length (L)',value:v.widthMm+' mm',auto:true,key:'variants'});
+  if(v?.depthMm)rows.push({label:'Depth / Projection',value:v.depthMm+' mm',auto:true,key:'variants'});
+  if(this.psPipeCentres())rows.push({label:'Pipe Centres',value:this.psPipeCentres(),auto:true,key:'pipe'});
+  if(this.psShow('installationRows')){rows.push({label:'Wall to Pipe Centres',value:this.psWallToPipe(),auto:true,key:'display'});if(v?.depthMm)rows.push({label:'Wall to Front Face Projection',value:(Number(v.depthMm)+35)+' mm',auto:true,key:'display'})}
+  if(this.psShow('outputRows')&&Number(v?.watts)>0){rows.push({label:'Thermal Output (@ ΔT 50°C)',value:`${Number(v!.watts).toLocaleString()} Watts (${Number(v!.btu||0).toLocaleString()} BTU/hr)`,auto:true,key:'variants'})}
+  if(this.productTechnicalData.enabled)this.productTechnicalData.specs.filter(s=>(s.label||'').trim()&&(s.value||'').trim()).forEach(s=>rows.push({label:s.label,value:s.value,auto:false,key:'specs'}));
+  return rows;
+}
+psWallToPipe(){const panel=this.psPanel().toLowerCase();if(panel.includes('11')||panel.includes('single convector')||panel.includes('sf'))return'43 – 58 mm';if(panel.includes('21')||panel.includes('hf'))return'65 – 80 mm';if(panel.includes('22')||panel.includes('df')||panel.includes('double convector'))return'73 – 88 mm';return'50 – 70 mm'}
+psCompleteness():{label:string;done:boolean;area:string;tab?:string}[]{
+  const td=this.productTechnicalData;const d=this.productDraft;
+  return [
+    {label:'Product name',done:!!(d.name||'').trim(),area:'name'},
+    {label:'Main image',done:!!(d.imageUrl||'').trim(),area:'gallery'},
+    {label:'Price',done:this.psPrice()>0,area:'price'},
+    {label:'Category',done:!!(d.category||'').trim(),area:'category'},
+    {label:'Description',done:!!(d.description||'').trim(),area:'description',tab:'overview'},
+    {label:'Variant sizes',done:(d.variants||[]).some(v=>v.heightMm&&v.widthMm),area:'variants'},
+    {label:'Key features',done:td.features.some(f=>(f.title||'').trim()),area:'features',tab:'overview'},
+    {label:'Spec rows',done:td.specs.some(s=>(s.value||'').trim()),area:'specs',tab:'specs'}
+  ];
 }
 
 uploadTechnicalImage(event:Event){
