@@ -11,6 +11,10 @@ interface AdminUserRepository extends JpaRepository<AdminUser,Long> { Optional<A
 interface ProductRepository extends JpaRepository<Product,Long> {
   Optional<Product> findBySku(String sku);
   Optional<Product> findByVariantsEan(String ean);
+  @Query("select distinct p.category from Product p where p.category is not null and p.category <> '' and p.archived = false order by p.category")
+  java.util.List<String> findDistinctCategories();
+  @Query("select distinct p.brand from Product p where p.brand is not null and p.brand <> '' order by p.brand")
+  java.util.List<String> findDistinctBrands();
   @Query("""
     select distinct p from Product p left join p.variants v
     where p.archived = false
@@ -30,7 +34,7 @@ interface BrandRepository extends JpaRepository<Brand,Long> {
   Optional<Brand> findByNameIgnoreCase(String name);
   java.util.List<Brand> findAllByOrderBySortOrderAscNameAsc();
 }
-interface ProductVariantRepository extends JpaRepository<ProductVariant,Long> { Optional<ProductVariant> findByEan(String ean); }
+interface ProductVariantRepository extends JpaRepository<ProductVariant,Long> { Optional<ProductVariant> findByEan(String ean); boolean existsByVariantSkuIgnoreCase(String variantSku); }
 interface CustomerRepository extends JpaRepository<Customer,Long> {
   Page<Customer> findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(String name,String email,Pageable p);
   Optional<Customer> findByEmailIgnoreCase(String email);

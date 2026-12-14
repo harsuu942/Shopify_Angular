@@ -911,3 +911,32 @@ aside nav p { font-size: 0.72rem !important; }
 .import-column-guide table{white-space:normal}
 .import-column-guide td,.import-column-guide th{padding:7px 10px;font-size:.68rem;vertical-align:top}
 .import-column-guide td:last-child{white-space:nowrap}
+/* Google Drive import panel */
+.drive-import{display:flex;flex-direction:column;gap:14px;padding:0 24px 22px}
+.drive-sku{margin-right:10px}
+.modal:has(.drive-import){width:min(1100px,94vw)!important;max-width:min(1100px,94vw)!important}
+.drive-status{display:flex;justify-content:space-between;align-items:center;gap:16px;border:1px solid #cfe4da;background:#eef6f2;border-radius:.8rem;padding:14px 16px}
+.drive-status.off{border-color:#f0d3c4;background:#fdf3ee}
+.drive-status div{display:flex;flex-direction:column;gap:2px}
+.drive-status strong{font-size:.92rem}
+.drive-status span{font-size:.78rem}
+.drive-status small{font-size:.7rem;color:var(--muted)}
+.drive-help{font-size:.76rem;border:1px dashed #e0b9a3;border-radius:.6rem;padding:10px 12px;background:#fff}
+.drive-rules{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.drive-rules div{border:1px solid var(--line);border-radius:.6rem;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:4px;font-size:.72rem}
+.drive-rules b{font-size:.74rem}
+.drive-h{font-size:.86rem;margin:6px 0 0}
+.drive-file{border:1px solid var(--line);border-radius:.6rem;background:#fff;overflow:hidden}
+.drive-file.failed{border-color:#f0cfcf}
+.drive-file-head{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:10px 12px;text-align:left;flex-wrap:wrap}
+.drive-name{font-weight:700;font-size:.78rem;flex:1;min-width:200px}
+.drive-date{font-size:.7rem;color:var(--muted)}
+.drive-caret{color:var(--muted)}
+.drive-file-body{border-top:1px solid var(--line);padding:10px 12px;font-size:.74rem}
+.drive-file-body table,.drive-runs{white-space:normal}
+.drive-file-body td,.drive-file-body th,.drive-runs td,.drive-runs th{padding:6px 8px;font-size:.7rem;vertical-align:top}
+.drive-msg{color:#9a4f2f;margin:0 0 8px}
+.drive-err{display:block;color:var(--red);font-size:.66rem}
+.badge.amber{background:#fdf3e2;color:#8a5a0b;border-color:#f3dcae}
+.link-btn{border:0;background:none;padding:0;color:#2e7564;font-weight:700;text-decoration:underline;cursor:pointer;font-size:inherit}
+@media (max-width:900px){.drive-rules{grid-template-columns:1fr}}

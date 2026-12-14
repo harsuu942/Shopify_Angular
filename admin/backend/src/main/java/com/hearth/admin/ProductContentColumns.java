@@ -18,6 +18,7 @@ import tools.jackson.databind.node.ObjectNode;
  *   specs         "Material: Steel|Finish: Gloss white"
  *   badges        "shield: {warranty} year guarantee|truck: Free UK delivery"
  *   documents     "Installation guide=https://...|Spec sheet=https://..."
+ *   template      radiator, towel, bathroom, valve, or none (no template rows or badges)
  *   pipecentres   "offset:90", "hidden", or fixed text such as "910 mm"
  *   hideonstorefront / showonstorefront  comma list of: ean, colour, availability, leadTime,
  *                 buyingGuide, badges, valveBundle, outputRows, installationRows, documents,
@@ -55,9 +56,12 @@ final class ProductContentColumns {
   /** Applies the row's page-content cells to the product's technicalDataJson. */
   static void apply(Product product, Map<String, String> cells) {
     if (!hasContent(cells)) return;
-    ObjectNode td = load(product);
     String template = cells.getOrDefault("template", "").trim().toLowerCase(Locale.ROOT);
-    if (!template.isBlank()) applyTemplate(td, template);
+    ObjectNode td = load(product);
+    // A new product starts from the Radiator template like the admin editor, unless the sheet names one,
+    // or "none" (used by supplier imports so the page only shows facts from the sheet).
+    if (product.id == null && template.isBlank()) template = "radiator";
+    if (!template.isBlank() && !template.equals("none")) applyTemplate(td, template);
 
     text(td, "overview", cells.get("overview"));
     text(td, "sectionTitle", cells.get("sectiontitle"));
@@ -125,7 +129,7 @@ final class ProductContentColumns {
       if (!td.path("schematic").isObject()) td.set("schematic", base().get("schematic"));
       return td;
     }
-    if (p.id == null) { applyTemplate(td, "radiator"); return td; }
+    if (p.id == null) return td;
     // Older product: keep everything the storefront currently shows for it.
     ObjectNode old = parsed != null && parsed.isObject() ? (ObjectNode) parsed : MAPPER.createObjectNode();
     for (String k : List.of("template", "sectionTitle", "overview", "deliveryDetails", "guaranteeDetails", "relatedSkus", "includedItems", "features", "schematic", "showGeneratedSchematic"))

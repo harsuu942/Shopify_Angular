@@ -43,6 +43,16 @@ app:
     secret: ${JWT_SECRET:local-development-signing-key-change-before-production-2026}
     expiration-minutes: 480
   cors-origin: ${CORS_ORIGIN:http://localhost:4201,http://127.0.0.1:4201}
+  drive-import:
+    # Daily Google Drive import (see docs/google-drive-import.md). Does nothing until the folder and key are set.
+    enabled: ${DRIVE_IMPORT_ENABLED:true}
+    folder-id: ${DRIVE_IMPORT_FOLDER_ID:}
+    service-account-json: ${GOOGLE_SERVICE_ACCOUNT_JSON:}
+    service-account-file: ${GOOGLE_SERVICE_ACCOUNT_FILE:}
+    daily-time: ${DRIVE_IMPORT_TIME:10:00}
+    zone: ${DRIVE_IMPORT_ZONE:Europe/London}
+    unlimited-stock-when-missing: ${DRIVE_IMPORT_UNLIMITED_STOCK_WHEN_MISSING:true}
+    api-base: ${DRIVE_API_BASE:https://www.googleapis.com}
   rate-limit:
     requests-per-minute: ${RATE_LIMIT_PER_MINUTE:300}
     auth-per-minute: ${AUTH_RATE_LIMIT_PER_MINUTE:10}

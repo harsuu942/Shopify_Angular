@@ -122,7 +122,8 @@ class CatalogueSyncService {
 
 @Service
 class TermaWorkbookImporter {
-  private static final Map<String, List<String>> ALIASES = Map.ofEntries(
+  /** Header names (normalised) for each field; also used by the Google Drive import. */
+  static final Map<String, List<String>> ALIASES = Map.ofEntries(
     Map.entry("sku", List.of("sku", "productsku", "termaproductcodeproductsku", "productcode", "code", "itemsku", "itemcode", "itemnumber")),
     Map.entry("name", List.of("productname", "name", "title", "producttitle", "itemname", "product")),
     Map.entry("price", List.of("sellingpriceexvat", "priceexvat", "price", "sellingprice", "unitprice", "saleprice", "rrp")),
