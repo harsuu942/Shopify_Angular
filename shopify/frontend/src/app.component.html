@@ -945,7 +945,7 @@
     <section class="home-campaign-grid container-fluid">
       @for(camp of campaignBanners(); track camp.id || $index) {
         <button class="home-campaign"
-                [style.backgroundImage]="camp.imageUrl ? 'linear-gradient(90deg, rgba(38, 47, 54, 0.92) 0%, rgba(38, 47, 54, 0.65) 50%, rgba(38, 47, 54, 0.25) 100%), url(' + camp.imageUrl + ')' : ''"
+                [style.backgroundImage]="camp.imageUrl ? 'url(' + camp.imageUrl + ')' : ''"
                 (click)="onCampaignClick(camp)">
           <div class="campaign-inner">
             <span class="campaign-eyebrow">{{camp.tag || 'FEATURED COLLECTION'}}</span>
