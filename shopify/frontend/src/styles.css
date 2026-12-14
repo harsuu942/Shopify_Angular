@@ -8821,15 +8821,9 @@ a {
   transform: translateY(-3px) !important;
   box-shadow: 0 10px 28px rgba(51, 63, 72, 0.12) !important;
 }
-.home-campaign::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(90deg, rgba(38, 47, 54, 0.94) 0%, rgba(38, 47, 54, 0.72) 48%, rgba(38, 47, 54, 0.18) 100%) !important;
-  z-index: 1;
-}
-.home-campaign:nth-child(2)::before { content: none; }
-.home-campaign:nth-child(2) .campaign-inner {
+/* No gradient over the campaign photos: the text sits on a solid slate box instead */
+.home-campaign::before { content: none; }
+.home-campaign .campaign-inner {
   background: #333f48;
   border-radius: 8px;
   width: fit-content;
