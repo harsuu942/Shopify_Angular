@@ -351,14 +351,14 @@ export class App {
 
   heroBannerBg = computed(() => {
     const list = this.heroBanners();
-    if (!list.length) return '#E47716';
+    if (!list.length) return '#E87722';
     const idx = Math.min(this.currentBannerIndex(), list.length - 1);
     const cur = list[idx >= 0 ? idx : 0];
     if (cur?.imageUrl) {
       const imgUrl = this.imageSrc(cur.imageUrl);
-      return `linear-gradient(90deg, rgba(15,23,42,0.48) 0%, rgba(15,23,42,0.18) 45%, rgba(15,23,42,0.02) 100%), url('${imgUrl}')`;
+      return `linear-gradient(90deg, rgba(51, 63, 72,0.48) 0%, rgba(51, 63, 72,0.18) 45%, rgba(51, 63, 72,0.02) 100%), url('${imgUrl}')`;
     }
-    return '#E47716';
+    return '#E87722';
   });
 
   heroPreviewProducts = computed(() => {
@@ -911,7 +911,7 @@ export class App {
       this.stripeCardElement = this.stripeElements.create('card', {
         hidePostalCode: true,
         style: {
-          base: { color: '#0f172a', fontFamily: 'Inter, system-ui, sans-serif', fontSize: '16px', lineHeight: '24px', '::placeholder': { color: '#94a3b8' } },
+          base: { color: '#333f48', fontFamily: 'Inter, system-ui, sans-serif', fontSize: '16px', lineHeight: '24px', '::placeholder': { color: '#9a9894' } },
           invalid: { color: '#dc2626', iconColor: '#dc2626' }
         }
       });

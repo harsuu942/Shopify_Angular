@@ -621,13 +621,13 @@
                 @for(sub of activeMenuFilterOptions().subcategories; track sub.query || sub.label) {
                   <button type="button" class="sidebar-filter-link" [class.active]="selectedSubcategory() === sub.query" (click)="selectedSubcategory.set(selectedSubcategory() === sub.query ? '' : sub.query)" style="display:flex;align-items:center;gap:10px;text-align:left;width:100%">
                     @if(sub.imageUrl) {
-                      <img [src]="sub.imageUrl" [alt]="sub.label" style="width:26px;height:26px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;flex-shrink:0">
+                      <img [src]="sub.imageUrl" [alt]="sub.label" style="width:26px;height:26px;object-fit:cover;border-radius:4px;border:1px solid #d7d2cb;flex-shrink:0">
                     } @else {
                       <span style="font-size:1.1rem;line-height:1;width:26px;text-align:center;flex-shrink:0">📁</span>
                     }
                     <span style="flex:1">{{sub.label}}</span>
                     @if(sub.badge) {
-                      <span style="font-size:0.66rem;font-weight:700;padding:2px 6px;border-radius:4px;background:#fff2ec;color:#e47716;border:1px solid #fed7aa;flex-shrink:0">{{sub.badge}}</span>
+                      <span style="font-size:0.66rem;font-weight:700;padding:2px 6px;border-radius:4px;background:#fff2ec;color:#e87722;border:1px solid #fed7aa;flex-shrink:0">{{sub.badge}}</span>
                     }
                   </button>
                 }
@@ -945,7 +945,7 @@
     <section class="home-campaign-grid container-fluid">
       @for(camp of campaignBanners(); track camp.id || $index) {
         <button class="home-campaign"
-                [style.backgroundImage]="camp.imageUrl ? 'linear-gradient(90deg, rgba(7, 20, 31, 0.92) 0%, rgba(7, 20, 31, 0.65) 50%, rgba(7, 20, 31, 0.25) 100%), url(' + camp.imageUrl + ')' : ''"
+                [style.backgroundImage]="camp.imageUrl ? 'linear-gradient(90deg, rgba(38, 47, 54, 0.92) 0%, rgba(38, 47, 54, 0.65) 50%, rgba(38, 47, 54, 0.25) 100%), url(' + camp.imageUrl + ')' : ''"
                 (click)="onCampaignClick(camp)">
           <div class="campaign-inner">
             <span class="campaign-eyebrow">{{camp.tag || 'FEATURED COLLECTION'}}</span>
@@ -1688,44 +1688,44 @@
                       <!-- Grid background -->
                       <defs>
                         <pattern id="cadGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-                          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" stroke-width="0.8"/>
+                          <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e0ddd7" stroke-width="0.8"/>
                         </pattern>
                       </defs>
-                      <rect width="760" height="380" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" rx="8"/>
+                      <rect width="760" height="380" fill="#f5f4f2" stroke="#d7d2cb" stroke-width="1.5" rx="8"/>
                       <rect width="760" height="380" fill="url(#cadGrid)" />
 
                       <!-- Radiator Body (Elevation) -->
-                      <rect x="80" y="70" width="440" height="220" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" rx="4"/>
+                      <rect x="80" y="70" width="440" height="220" fill="#ffffff" stroke="#333f48" stroke-width="2.5" rx="4"/>
                       <!-- Top Grille lines -->
-                      <line x1="85" y1="80" x2="515" y2="80" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4,4"/>
-                      <line x1="85" y1="88" x2="515" y2="88" stroke="#cbd5e1" stroke-width="1.5"/>
+                      <line x1="85" y1="80" x2="515" y2="80" stroke="#9a9894" stroke-width="2" stroke-dasharray="4,4"/>
+                      <line x1="85" y1="88" x2="515" y2="88" stroke="#d7d2cb" stroke-width="1.5"/>
                       
                       <!-- Convector fin corrugations (simulated) -->
                       @for(tick of [120, 160, 200, 240, 280, 320, 360, 400, 440, 480]; track tick) {
-                        <line [attr.x1]="tick" y1="95" [attr.x2]="tick" y2="280" stroke="#f1f5f9" stroke-width="3"/>
-                        <line [attr.x1]="tick" y1="95" [attr.x2]="tick" y2="280" stroke="#cbd5e1" stroke-width="1"/>
+                        <line [attr.x1]="tick" y1="95" [attr.x2]="tick" y2="280" stroke="#edebe7" stroke-width="3"/>
+                        <line [attr.x1]="tick" y1="95" [attr.x2]="tick" y2="280" stroke="#d7d2cb" stroke-width="1"/>
                       }
 
                       <!-- Connection Ports (4 x 1/2" BSP) -->
                       <!-- Bottom Left (Flow/Return) -->
-                      <circle cx="65" cy="275" r="9" fill="#0284c7" stroke="#0f172a" stroke-width="2"/>
+                      <circle cx="65" cy="275" r="9" fill="#0284c7" stroke="#333f48" stroke-width="2"/>
                       <line x1="65" y1="275" x2="80" y2="275" stroke="#0284c7" stroke-width="4"/>
                       <text x="30" y="278" font-size="11" font-weight="700" fill="#0284c7">FLOW</text>
 
                       <!-- Bottom Right (Return/Flow) -->
-                      <circle cx="535" cy="275" r="9" fill="#0284c7" stroke="#0f172a" stroke-width="2"/>
+                      <circle cx="535" cy="275" r="9" fill="#0284c7" stroke="#333f48" stroke-width="2"/>
                       <line x1="520" y1="275" x2="535" y2="275" stroke="#0284c7" stroke-width="4"/>
                       <text x="548" y="278" font-size="11" font-weight="700" fill="#0284c7">RETURN</text>
 
                       <!-- Top Left (Bleed Vent) -->
-                      <circle cx="65" cy="85" r="8" fill="#10b981" stroke="#0f172a" stroke-width="2"/>
+                      <circle cx="65" cy="85" r="8" fill="#10b981" stroke="#333f48" stroke-width="2"/>
                       <line x1="65" y1="85" x2="80" y2="85" stroke="#10b981" stroke-width="3"/>
                       <text x="18" y="89" font-size="10" font-weight="600" fill="#047857">AIR VENT</text>
 
                       <!-- Top Right (Blanking Plug) -->
-                      <circle cx="535" cy="85" r="8" fill="#64748b" stroke="#0f172a" stroke-width="2"/>
-                      <line x1="520" y1="85" x2="535" y2="85" stroke="#64748b" stroke-width="3"/>
-                      <text x="548" y="89" font-size="10" font-weight="600" fill="#475569">BLANK</text>
+                      <circle cx="535" cy="85" r="8" fill="#6e6e6e" stroke="#333f48" stroke-width="2"/>
+                      <line x1="520" y1="85" x2="535" y2="85" stroke="#6e6e6e" stroke-width="3"/>
+                      <text x="548" y="89" font-size="10" font-weight="600" fill="#4c4c4c">BLANK</text>
 
                       <!-- Dimension Callout: Length (L) -->
                       <line x1="80" y1="45" x2="520" y2="45" stroke="#dc2626" stroke-width="1.8"/>
@@ -1746,12 +1746,12 @@
                       <text x="52" y="181" text-anchor="middle" font-size="11" font-weight="700" fill="#dc2626">H = {{currentHeight(p)}}</text>
 
                       <!-- Side Profile (Depth D & Wall Distance) -->
-                      <rect x="630" y="70" width="40" height="220" fill="#ffffff" stroke="#1e293b" stroke-width="2.5" rx="3"/>
+                      <rect x="630" y="70" width="40" height="220" fill="#ffffff" stroke="#333f48" stroke-width="2.5" rx="3"/>
                       <!-- Wall bracket behind -->
-                      <line x1="695" y1="40" x2="695" y2="330" stroke="#475569" stroke-width="4"/>
-                      <text x="702" y="185" font-size="10" font-weight="700" fill="#475569">WALL</text>
-                      <rect x="670" y="110" width="25" height="15" fill="#94a3b8"/>
-                      <rect x="670" y="235" width="25" height="15" fill="#94a3b8"/>
+                      <line x1="695" y1="40" x2="695" y2="330" stroke="#4c4c4c" stroke-width="4"/>
+                      <text x="702" y="185" font-size="10" font-weight="700" fill="#4c4c4c">WALL</text>
+                      <rect x="670" y="110" width="25" height="15" fill="#9a9894"/>
+                      <rect x="670" y="235" width="25" height="15" fill="#9a9894"/>
 
                       <!-- Depth callout -->
                       <line x1="630" y1="310" x2="670" y2="310" stroke="#d97706" stroke-width="1.5"/>
@@ -1966,8 +1966,8 @@
                       <p class="rev-body-text">{{rev.comment}}</p>
 
                       @if(isAdmin()) {
-                        <div class="admin-inline-moderation d-flex align-items-center gap-2 mt-2 mb-2 p-2" style="background:#f8fafc;border-radius:6px;border:1px dashed #94a3b8;">
-                          <span style="font-size:0.78rem;font-weight:700;color:#334155;">Admin Moderation:</span>
+                        <div class="admin-inline-moderation d-flex align-items-center gap-2 mt-2 mb-2 p-2" style="background:#f5f4f2;border-radius:6px;border:1px dashed #9a9894;">
+                          <span style="font-size:0.78rem;font-weight:700;color:#3d4952;">Admin Moderation:</span>
                           <span class="badge" [style.background]="rev.status === 'APPROVED' ? '#dcfce7' : (rev.status === 'REJECTED' ? '#fee2e2' : '#fef3c7')"
                                 [style.color]="rev.status === 'APPROVED' ? '#166534' : (rev.status === 'REJECTED' ? '#991b1b' : '#92400e')"
                                 style="font-size:0.72rem;padding:2px 6px;">{{ rev.status || 'APPROVED' }}</span>
@@ -3136,11 +3136,11 @@
               </div>
 
               <!-- Sizing Calculator CTA Card -->
-              <div class="blog-sidebar-widget p-4 rounded-3 text-center mb-4" style="background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); border: 1px solid #fed7aa; border-left: 4px solid #e8760d;">
+              <div class="blog-sidebar-widget p-4 rounded-3 text-center mb-4" style="background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); border: 1px solid #fed7aa; border-left: 4px solid #e87722;">
                 <span style="font-size: 2.2rem; display: block; margin-bottom: 8px;">📐</span>
                 <h4 class="h5 fw-bold text-dark mb-2">Need Help Sizing Your Radiator?</h4>
                 <p class="small text-muted mb-3">Calculate exact BTU & Watt requirements for any room size with our free online calculator tool.</p>
-                <button type="button" class="btn w-100 fw-bold shadow-sm" style="background-color: #e8760d; border-color: #e8760d; color: #fff;" (click)="scrollToBtu()">
+                <button type="button" class="btn w-100 fw-bold shadow-sm" style="background-color: #e87722; border-color: #e87722; color: #fff;" (click)="scrollToBtu()">
                   Calculate Room BTU Now
                 </button>
               </div>
@@ -3159,7 +3159,7 @@
                           <img [src]="rel.coverImage" [alt]="rel.title" style="width: 72px; height: 56px; object-fit: cover; border-radius: 6px; flex-shrink: 0;">
                         }
                         <div>
-                          <small class="fw-bold d-block" style="font-size: 0.72rem; color: #e8760d;">{{rel.category}}</small>
+                          <small class="fw-bold d-block" style="font-size: 0.72rem; color: #e87722;">{{rel.category}}</small>
                           <h5 class="small fw-bold text-dark mb-1 text-truncate-2" style="font-size: 0.82rem; line-height: 1.3;">{{rel.title}}</h5>
                         </div>
                       </div>
@@ -3250,7 +3250,7 @@
                       {{post.excerpt}}
                     </p>
                     <div class="blog-card-footer pt-3 border-top d-flex justify-content-end align-items-center mt-auto">
-                      <button type="button" class="blog-card-read-link btn btn-link p-0 text-decoration-none fw-bold" style="color: #e8760d;" (click)="readBlog(post)">
+                      <button type="button" class="blog-card-read-link btn btn-link p-0 text-decoration-none fw-bold" style="color: #e87722;" (click)="readBlog(post)">
                         Read Guide →
                       </button>
                     </div>
@@ -3423,7 +3423,7 @@
           <textarea class="form-control" rows="4" [ngModel]="newReviewComment()" (ngModelChange)="newReviewComment.set($event)" placeholder="Share your experience regarding heat output, finish quality, delivery speed, bracket alignment, and installation..."></textarea>
         </div>
 
-        <div class="approval-notice mb-4 p-3" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;font-size:0.83rem;color:#334155;display:flex;align-items:flex-start;gap:10px;">
+        <div class="approval-notice mb-4 p-3" style="background:#f5f4f2;border:1px solid #d7d2cb;border-radius:8px;font-size:0.83rem;color:#3d4952;display:flex;align-items:flex-start;gap:10px;">
           <span style="font-size:1.15rem;line-height:1;">🛡️</span>
           <div>
             <strong>Admin Approval Process:</strong> Submitted reviews are reviewed by our team before being displayed to other customers. However, you will immediately be able to see your review and rating here on this product page!
