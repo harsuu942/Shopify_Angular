@@ -5,7 +5,7 @@ import {FormsModule} from '@angular/forms';
 import {bootstrapApplication, DomSanitizer, SafeHtml} from '@angular/platform-browser';
 import {catchError,finalize,forkJoin,of,throwError} from 'rxjs';
 
-type View='dashboard'|'products'|'customers'|'quotes'|'purchaseOrders'|'orders'|'promotions'|'inventory'|'inquiries'|'reviews'|'content'|'blogs'|'reports'|'audit'|'companies'|'banners'|'navigation'|'shippingSettings'|'access'|'noAccess';
+type View='dashboard'|'products'|'customers'|'quotes'|'purchaseOrders'|'orders'|'promotions'|'inventory'|'inquiries'|'reviews'|'content'|'blogs'|'reports'|'audit'|'companies'|'banners'|'navigation'|'shippingSettings'|'themeSettings'|'access'|'noAccess';
 interface AdminBlogPost{id?:number;slug:string;title:string;excerpt:string;content:string;coverImage:string;category:string;tags:string;author:string;publishedAt:string;status:string;readTimeMinutes?:number;syncStatus?:string;lastSyncedAt?:string}
 interface ProductVariant{shippingWeightKg?:number|null;id?:number;ean:string;variantSku:string;configCode?:string;colour:string;baseColour:string;colourCode:string;paintType:string;heightMm?:number;widthMm?:number;depthMm?:number;panel:string;priceMinor:number;costMinor?:number;discountPercent?:number;stock:number;availability:string;productionTime:string;leadTime:string;watts?:number;btu?:number;warrantyYears?:number;imageUrl?:string;imageUrlsJson?:string;unlimitedStock?:boolean}
 interface Product{shippingWeightKg?:number|null;id?:number;sku:string;name:string;brand:string;category:string;description:string;priceMinor:number;costMinor?:number;stock:number;lowStockThreshold:number;discountPercent?:number;status:string;taxClass:string;shippingClass:string;imageUrl?:string;sourceUrl?:string;updatedAt?:string;syncStatus?:string;syncError?:string;lastSyncedAt?:string;variants:ProductVariant[];availability?:string;leadTime?:string;unlimitedStock?:boolean;staticContentId?:number;staticContentSlug?:string;documentsJson?:string;technicalDataJson?:string}
@@ -72,6 +72,7 @@ const authInterceptor=(req:any,next:any)=>{
  <p>SETTINGS</p>
  @if(canAccess('companySettings')) { <button (click)="openCompanySettings()">Company Settings</button> }
  @if(canAccess('shippingSettings')) { <button [class.active]="view()==='shippingSettings'" (click)="openShippingSettings()">Shipping Settings</button> }
+ @if(canAccess('companySettings')) { <button [class.active]="view()==='themeSettings'" (click)="openThemeSettings()">Theme &amp; Colours</button> }
  @if(canAccess('access')) { <button [class.active]="view()==='access'" (click)="go('access')">Users &amp; Roles</button> }
  }</nav></aside>
  <section class="workspace"><header><button class="menu" (click)="navOpen.set(!navOpen())">☰</button><div class="header-search-wrap"><div class="header-search"><button class="search-submit" title="Search" (click)="searchAll()">⌕</button><input #globalSearchInput placeholder="Search products, orders or customers" [(ngModel)]="globalSearch" (input)="queueGlobalSearch()" (focus)="searchOpen.set(true)" (keyup.enter)="searchAll()"><button class="search-clear" title="Clear search" [class.visible]="globalSearch" (click)="clearGlobalSearch()">×</button><kbd (click)="focusGlobalSearch()">⌘ K</kbd></div>@if(searchOpen()&&globalSearch.trim()){<div class="header-popover search-popover"><div class="popover-title"><span>Search results</span><small>{{searching()?'Searching…':searchResults().length+' found'}}</small></div>@if(!searching()&&!searchResults().length){<div class="popover-empty">No matching products, customers, orders or quotations.</div>}@for(result of searchResults();track result.type+result.title){<button class="search-result" (click)="openSearchResult(result)"><i>{{result.icon}}</i><span><strong>{{result.title}}</strong><small>{{result.subtitle}}</small></span><b>{{result.type}} →</b></button>}<div class="search-hint">Press Enter to open the first result</div></div>}</div><div class="header-actions"><div class="header-control"><button class="icon-button" title="Notifications" [attr.aria-expanded]="notificationsOpen()" (click)="toggleNotifications()">♢@if(unreadNotifications()){<b></b>}</button>@if(notificationsOpen()){<div class="header-popover notifications-popover"><div class="popover-title"><span>Notifications</span><button (click)="markNotificationsRead()">Mark all read</button></div><button (click)="openNotification('inventory')"><i class="coral">!</i><span><strong>Low stock alert</strong><small>{{dashboardData()?.lowStock||0}} products are below their threshold</small></span></button><button (click)="openNotification('orders')"><i class="red">×</i><span><strong>Payment exceptions</strong><small>{{dashboardData()?.paymentExceptions||0}} orders need attention</small></span></button><button (click)="openNotification('quotes')"><i class="gold">◷</i><span><strong>Quotation follow-up</strong><small>{{dashboardData()?.openQuotes||0}} active quotations</small></span></button></div>}</div><div class="header-control"><button class="profile" [attr.aria-expanded]="profileOpen()" (click)="toggleProfile()"><span>{{initials()}}</span><span class="profile-copy"><strong>{{user()!.name}}</strong><small>{{roleLabel()}}</small></span><i>{{profileOpen()?'⌃':'⌄'}}</i></button>@if(profileOpen()){<div class="header-popover profile-popover"><div class="profile-summary"><span>{{initials()}}</span><div><strong>{{user()!.name}}</strong><small>{{user()!.email}}</small></div></div><button (click)="goFromProfile('dashboard')"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-dashboard"></use></svg>Dashboard</button><button (click)="goFromProfile('audit')"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-audit"></use></svg>View audit activity</button><hr><button class="danger-action" (click)="logout()"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-logout"></use></svg>Sign out</button></div>}</div></div></header>
@@ -217,6 +218,7 @@ const authInterceptor=(req:any,next:any)=>{
   @if(view()==='quotes'){<ng-container *ngTemplateOutlet="quotesView"></ng-container>}
   @if(view()==='purchaseOrders'){<ng-container *ngTemplateOutlet="purchaseOrdersView"></ng-container>}
   @if(view()==='shippingSettings'){<ng-container *ngTemplateOutlet="shippingSettingsView"></ng-container>}
+  @if(view()==='themeSettings'){<ng-container *ngTemplateOutlet="themeSettingsView"></ng-container>}
   @if(view()==='orders'){<ng-container *ngTemplateOutlet="ordersView"></ng-container>}
   @if(view()==='promotions'){<ng-container *ngTemplateOutlet="promotionsView"></ng-container>}
   @if(view()==='inventory'){<ng-container *ngTemplateOutlet="inventoryView"></ng-container>}
@@ -260,7 +262,7 @@ const authInterceptor=(req:any,next:any)=>{
 
 <ng-template #blogsView><div class="page-head"><div><p class="eyebrow">CONTENT & ADVICE MARKETING</p><h1>Blog & Advice Articles</h1><p>Manage Heat & Plumb buying guides, heating advice tutorials, and sync articles live to Storefront.</p></div><div class="head-actions" style="display:flex;gap:8px"><button class="secondary sync-all-btn" type="button" [disabled]="syncingAllBlogs()" (click)="syncAllBlogsToStorefront()"><span [class.spin]="syncingAllBlogs()">⚡</span> {{syncingAllBlogs()?'Syncing Blogs…':'Sync All to Storefront'}}</button><button class="secondary" (click)="loadBlogs()">↻ Refresh</button><button class="primary" (click)="newBlog()">＋ New Article</button></div></div><div class="toolbar" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><label style="flex:1;max-width:380px">⌕<input placeholder="Search article title, category or tags..." [(ngModel)]="blogSearchQuery"></label><select [(ngModel)]="blogCategoryFilter" style="min-width:180px"><option value="">All categories</option>@for(cat of adminBlogCategories();track cat){<option [value]="cat">{{cat}}</option>}</select><select [(ngModel)]="blogStatusFilter" style="min-width:140px"><option value="">All statuses</option><option value="PUBLISHED">Published</option><option value="DRAFT">Draft</option></select></div><section class="panel list-panel">@if(loadingBlogs()){<div class="loading-state">Loading blog articles…</div>}@else if(!filteredAdminBlogs().length){<div class="empty-state"><span>📖</span><h3>No blog articles found</h3><p>Create a new article or sync from Heat & Plumb scraped archive.</p><button class="primary" (click)="newBlog()">Add Article</button></div>}@else{<div class="table-wrap"><table><thead><tr><th>Cover</th><th>Article Title & Slug</th><th>Category & Tags</th><th>Author & Date</th><th>Read Time</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>@for(b of filteredAdminBlogs();track b.id||b.slug){<tr><td>@if(b.coverImage){<img [src]="b.coverImage" [alt]="b.title" style="width:54px;height:40px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;display:block">}@else{<span style="display:inline-block;width:54px;height:40px;background:#f1f5f9;border-radius:4px;text-align:center;line-height:40px;color:#94a3b8">📄</span>}</td><td style="max-width:320px"><strong style="display:block;font-size:0.92rem">{{b.title}}</strong><small class="muted"><code>/blog/{{b.slug}}</code></small></td><td><span class="badge" style="background:#fff2ec;color:#ef6722;border:1px solid #fed7aa;font-weight:700">{{b.category}}</span>@if(b.tags){<div style="margin-top:4px"><small class="muted" style="font-size:0.72rem">{{b.tags}}</small></div>}</td><td><strong>{{b.author}}</strong><div class="muted small">{{b.publishedAt}}</div></td><td><span class="badge">{{b.readTimeMinutes||5}} min</span></td><td><button type="button" class="status-badge-btn" [attr.data-status]="b.status" (click)="toggleBlogStatus(b)">{{pretty(b.status)}}</button></td><td style="text-align:right"><div style="display:inline-flex;gap:4px"><button type="button" class="sync-row-btn" (click)="editBlog(b)" title="Edit Article">✏ Edit</button><button type="button" class="more" (click)="deleteBlog(b)" title="Delete Article" style="color:#dc2626">🗑 Delete</button></div></td></tr>}</tbody></table></div>}</section></ng-template>
 
-<ng-template #bannersView><div class="page-head"><div><p class="eyebrow">STOREFRONT MARKETING · HERO & CAMPAIGNS</p><h1>Banners & Campaigns</h1><p>Manage dynamic sliding hero banners and secondary campaign cards (dual banners) with live image configuration and instant storefront sync.</p></div><div class="head-actions" style="display:flex;gap:8px"><button class="secondary sync-all-btn" type="button" [disabled]="syncingBanners()" (click)="syncAllBannersToStorefront()"><span [class.spin]="syncingBanners()">⚡</span> {{syncingBanners()?'Syncing Banners…':'Sync All to Storefront'}}</button><button class="secondary" (click)="loadBanners()">↻ Refresh</button><button class="secondary" (click)="newBanner('CAMPAIGN_BANNER')">＋ Add Second Banner</button><button class="primary" (click)="newBanner('BANNER')">＋ Add Hero Banner</button></div></div><div class="toolbar" style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap"><label style="margin:0;font-size:0.86rem;font-weight:600">Filter Section:</label><div style="display:inline-flex;gap:6px"><button type="button" class="tab-btn" [class.active]="bannerSectionFilter==='ALL'" (click)="setBannerFilter('ALL')" style="padding:6px 12px;font-size:0.82rem">All Banners ({{banners().length}})</button><button type="button" class="tab-btn" [class.active]="bannerSectionFilter==='BANNER'" (click)="setBannerFilter('BANNER')" style="padding:6px 12px;font-size:0.82rem">Hero Slider (Top)</button><button type="button" class="tab-btn" [class.active]="bannerSectionFilter==='CAMPAIGN_BANNER'" (click)="setBannerFilter('CAMPAIGN_BANNER')" style="padding:6px 12px;font-size:0.82rem">Second Banners (Campaigns)</button></div></div><section class="panel list-panel">@if(loadingBanners()){<div class="loading-state">Loading storefront banners…</div>}@else if(!filteredBanners().length){<div class="empty-state"><span>🖼</span><h3>No banners found in this section</h3><p>Create your hero slider or second campaign banner to showcase featured products and seasonal promotions.</p><div style="display:flex;gap:8px;justify-content:center"><button class="primary" (click)="newBanner('BANNER')">Add Hero Banner</button><button class="secondary" (click)="newBanner('CAMPAIGN_BANNER')">Add Second Banner</button></div></div>}@else{<div class="table-wrap"><table><thead><tr><th style="width:50px">Order</th><th style="width:80px">Visual</th><th>Placement</th><th>Eyebrow Tag</th><th>Banner Headline & Description</th><th>Button & Target Link</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>@for(b of filteredBanners();track b.id){<tr><td><span class="badge blue">#{{b.sortOrder||1}}</span></td><td>@if(b.imageUrl){<img [src]="b.imageUrl" [alt]="b.title" style="width:68px;height:44px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;display:block">}@else{<span style="display:inline-block;width:68px;height:44px;background:#f1f5f9;border-radius:4px;text-align:center;line-height:44px;color:#94a3b8;font-size:1.2rem">🖼</span>}</td><td>@if((b.type||'BANNER')==='CAMPAIGN_BANNER'){<span class="badge" style="background:#ede9fe;color:#6b21a8;border:1px solid #ddd6fe;font-weight:700">Second Banner</span>}@else{<span class="badge blue">Top Hero</span>}</td><td><span class="badge" style="background:#fff2ec;color:#ef6722;border:1px solid #fed7aa;font-weight:700">{{b.tag || '✦ SPECIAL FEATURE'}}</span></td><td style="max-width:320px"><strong style="display:block;font-size:0.94rem;color:#0f172a">{{b.title}}</strong><small class="muted" style="line-height:1.4;display:block;margin-top:2px">{{b.body}}</small></td><td><strong style="font-size:0.86rem;display:block">{{b.buttonText || 'Explore Catalogue'}}</strong><small class="muted"><code>{{b.linkUrl || '#new-arrivals'}}</code></small></td><td><button type="button" class="status-badge-btn" [attr.data-status]="b.status" (click)="toggleBannerStatus(b)">{{pretty(b.status)}}</button></td><td style="text-align:right"><div style="display:inline-flex;gap:6px"><button type="button" class="sync-row-btn" (click)="editBanner(b)" title="Edit Banner">✏ Edit</button><button type="button" class="more" (click)="deleteBanner(b)" title="Delete Banner" style="color:#dc2626">🗑 Delete</button></div></td></tr>}</tbody></table></div>}</section></ng-template>
+<ng-template #bannersView><div class="page-head"><div><p class="eyebrow">STOREFRONT MARKETING · HERO & CAMPAIGNS</p><h1>Banners & Campaigns</h1><p>Manage dynamic sliding hero banners and secondary campaign cards (dual banners) with live image configuration and instant storefront sync.</p></div><div class="head-actions" style="display:flex;gap:8px"><button class="secondary sync-all-btn" type="button" [disabled]="syncingBanners()" (click)="syncAllBannersToStorefront()"><span [class.spin]="syncingBanners()">⚡</span> {{syncingBanners()?'Syncing Banners…':'Sync All to Storefront'}}</button><button class="secondary" (click)="loadBanners()">↻ Refresh</button><button class="secondary" (click)="newBanner('CAMPAIGN_BANNER')">＋ Add Second Banner</button><button class="primary" (click)="newBanner('BANNER')">＋ Add Hero Banner</button></div></div><div class="toolbar" style="display:flex;gap:10px;align-items:center;margin-bottom:14px;flex-wrap:wrap"><label style="margin:0;font-size:0.86rem;font-weight:600">Filter Section:</label><div style="display:inline-flex;gap:6px"><button type="button" class="tab-btn" [class.active]="bannerSectionFilter==='ALL'" (click)="setBannerFilter('ALL')" style="padding:6px 12px;font-size:0.82rem">All Banners ({{banners().length}})</button><button type="button" class="tab-btn" [class.active]="bannerSectionFilter==='BANNER'" (click)="setBannerFilter('BANNER')" style="padding:6px 12px;font-size:0.82rem">Hero Slider (Top)</button><button type="button" class="tab-btn" [class.active]="bannerSectionFilter==='CAMPAIGN_BANNER'" (click)="setBannerFilter('CAMPAIGN_BANNER')" style="padding:6px 12px;font-size:0.82rem">Second Banners (Campaigns)</button></div></div><section class="panel list-panel">@if(loadingBanners()){<div class="loading-state">Loading storefront banners…</div>}@else if(!filteredBanners().length){<div class="empty-state"><span>🖼</span><h3>No banners found in this section</h3><p>Create your hero slider or second campaign banner to showcase featured products and seasonal promotions.</p><div style="display:flex;gap:8px;justify-content:center"><button class="primary" (click)="newBanner('BANNER')">Add Hero Banner</button><button class="secondary" (click)="newBanner('CAMPAIGN_BANNER')">Add Second Banner</button></div></div>}@else{<div class="table-wrap"><table><thead><tr><th style="width:50px">Order</th><th style="width:80px">Visual</th><th>Placement</th><th>Eyebrow Tag</th><th>Banner Headline & Description</th><th>Button & Target Link</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>@for(b of filteredBanners();track b.id){<tr><td><span class="badge blue">#{{b.sortOrder||1}}</span></td><td>@if(b.imageUrl && isVideoUrl(b.imageUrl)){<video [src]="b.imageUrl" muted playsinline preload="metadata" [muted]="true" style="width:68px;height:44px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;display:block;background:#0f172a"></video><small class="muted" style="font-size:0.7rem">Video</small>}@else if(b.imageUrl){<img [src]="b.imageUrl" [alt]="b.title" style="width:68px;height:44px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;display:block">}@else{<span style="display:inline-block;width:68px;height:44px;background:#f1f5f9;border-radius:4px;text-align:center;line-height:44px;color:#94a3b8;font-size:1.2rem">🖼</span>}</td><td>@if((b.type||'BANNER')==='CAMPAIGN_BANNER'){<span class="badge" style="background:#ede9fe;color:#6b21a8;border:1px solid #ddd6fe;font-weight:700">Second Banner</span>}@else{<span class="badge blue">Top Hero</span>}</td><td><span class="badge" style="background:#fff2ec;color:#ef6722;border:1px solid #fed7aa;font-weight:700">{{b.tag || '✦ SPECIAL FEATURE'}}</span></td><td style="max-width:320px"><strong style="display:block;font-size:0.94rem;color:#0f172a">{{b.title}}</strong><small class="muted" style="line-height:1.4;display:block;margin-top:2px">{{b.body}}</small></td><td><strong style="font-size:0.86rem;display:block">{{b.buttonText || 'Explore Catalogue'}}</strong><small class="muted"><code>{{b.linkUrl || '#new-arrivals'}}</code></small></td><td><button type="button" class="status-badge-btn" [attr.data-status]="b.status" (click)="toggleBannerStatus(b)">{{pretty(b.status)}}</button></td><td style="text-align:right"><div style="display:inline-flex;gap:6px"><button type="button" class="sync-row-btn" (click)="editBanner(b)" title="Edit Banner">✏ Edit</button><button type="button" class="more" (click)="deleteBanner(b)" title="Delete Banner" style="color:#dc2626">🗑 Delete</button></div></td></tr>}</tbody></table></div>}</section></ng-template>
 
 <ng-template #reportsView><div class="page-head"><div><p class="eyebrow">OPERATIONAL INSIGHTS & ANALYTICS</p><h1>Reports & Financial Performance</h1><p>Sales summaries, channels, average order values, and inventory valuation.</p></div><div class="head-actions"><button class="primary" (click)="downloadReportCsv()">⇩ Export Report (CSV)</button></div></div><section class="metrics"><article><div><span class="metric-icon green">£</span><small>Gross Catalogue Revenue</small></div><strong>{{(dashboardData()?.revenueMinor||0)/100|currency:'GBP'}}</strong><p class="up">↑ Across Storefront & B2B Estimates</p></article><article><div><span class="metric-icon blue">📦</span><small>Total Orders Placed</small></div><strong>{{dashboardData()?.orders||orders().length}}</strong><p>Storefront online transactions</p></article><article><div><span class="metric-icon gold">▤</span><small>Formal Estimates (Quotes)</small></div><strong>{{quotes().length}}</strong><p>B2B & trade quotations</p></article><article><div><span class="metric-icon coral">⚠️</span><small>Operational Exceptions</small></div><strong>{{(dashboardData()?.lowStock||0)+(dashboardData()?.paymentExceptions||0)}}</strong><p class="warn">Low stock & pending queries</p></article></section><section class="dashboard-grid"><article class="panel"><div class="panel-head"><div><h2>Sales Channels & Fulfilment Summary</h2><p>Storefront direct orders vs custom trade estimates</p></div></div><div class="table-wrap"><table><thead><tr><th>Channel</th><th>Orders / Quotes</th><th>Conversion</th><th>VAT Status</th><th>Gross Total</th></tr></thead><tbody><tr><td><strong>Storefront Online (Shopify)</strong></td><td>{{orders().length}} orders</td><td><span class="badge green">100% Paid</span></td><td>Standard 20% Included</td><td><strong>{{(dashboardData()?.revenueMinor||0)/100|currency:'GBP'}}</strong></td></tr><tr><td><strong>B2B Trade & Project Estimates</strong></td><td>{{quotes().length}} quotes</td><td><span class="badge blue">Active</span></td><td>20% Fixed Trade VAT</td><td><strong>{{quoteValue()/100|currency:'GBP'}}</strong></td></tr></tbody></table></div></article><article class="panel"><div class="panel-head"><div><h2>Category Distribution</h2><p>Top performing heating categories</p></div></div><div class="table-wrap"><table><thead><tr><th>Category</th><th>Est. Demand</th><th>Status</th></tr></thead><tbody><tr><td><strong>Designer Radiators</strong></td><td>46%</td><td><span class="badge green">High Volume</span></td></tr><tr><td><strong>Towel Radiators & Rails</strong></td><td>24%</td><td><span class="badge green">In Stock</span></td></tr><tr><td><strong>Underfloor Heating Kits</strong></td><td>18%</td><td><span class="badge blue">Fast Moving</span></td></tr><tr><td><strong>Plumbing Valves & Accessories</strong></td><td>12%</td><td><span class="badge">Standard</span></td></tr></tbody></table></div></article></section></ng-template>
 
@@ -888,7 +890,7 @@ const authInterceptor=(req:any,next:any)=>{
 
   @if(modal()!.type==='blog'){<form (ngSubmit)="saveBlog()" class="form-grid"><label class="full">Article Title<input name="blogTitle" [(ngModel)]="blogDraft.title" (input)="autoGenerateSlug()" required placeholder="e.g. How to Bleed a Radiator"></label><label>Slug<input name="blogSlug" [(ngModel)]="blogDraft.slug" required placeholder="e.g. how-to-bleed-a-radiator"></label><label>Category<input name="blogCategory" [(ngModel)]="blogDraft.category" required placeholder="e.g. Buying Guides, Radiators & Heating"></label><label>Author<input name="blogAuthor" [(ngModel)]="blogDraft.author" required placeholder="e.g. THP Heating Specialist"></label><label>Read Time (Minutes)<input name="blogReadTime" type="number" min="1" [(ngModel)]="blogDraft.readTimeMinutes"></label><label>Publication Date<input name="blogDate" [(ngModel)]="blogDraft.publishedAt" placeholder="e.g. 15 Oct 2026"></label><label>Status<select name="blogStatus" [(ngModel)]="blogDraft.status"><option value="PUBLISHED">PUBLISHED (Visible & Synced)</option><option value="DRAFT">DRAFT (Admin Only)</option></select></label><label class="full">Cover Image URL<input name="blogCover" type="url" [(ngModel)]="blogDraft.coverImage" placeholder="https://example.com/image.jpg"></label><label class="full">Excerpt Summary<textarea name="blogExcerpt" rows="3" [(ngModel)]="blogDraft.excerpt" placeholder="Brief summary of the article for listings..."></textarea></label><label class="full">Tags (comma-separated)<input name="blogTags" [(ngModel)]="blogDraft.tags" placeholder="e.g. Radiators, BTU, Heating Advice"></label><label class="full">HTML Content Body<textarea name="blogContent" rows="12" [(ngModel)]="blogDraft.content" required placeholder="Full HTML article content..." style="font-family:monospace;font-size:0.85rem"></textarea></label><div class="form-actions full"><button type="button" class="secondary" (click)="closeModal()">Cancel</button><button type="submit" class="primary" [disabled]="savingBlog()">{{savingBlog()?'Saving…':'💾 Save & Sync Article'}}</button></div></form>}
 
-  @if(modal()!.type==='banner'){<form (ngSubmit)="saveBanner()" class="form-grid">@if(bannerDraft.imageUrl){<div class="product-edit-preview full" style="display:flex;align-items:center;gap:16px;background:#f8fafc;padding:12px 16px;border-radius:8px;border:1px solid #e2e8f0"><img [src]="bannerDraft.imageUrl" [alt]="bannerDraft.title" style="width:120px;height:70px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1"><div style="flex:1"><strong style="font-size:0.92rem;display:block">Banner Image Preview</strong><small class="muted" style="word-break:break-all">{{bannerDraft.imageUrl}}</small></div><button type="button" class="secondary" (click)="cropExistingBanner()" style="padding:6px 12px;font-size:0.8rem">✂ Recrop Image</button><button type="button" class="delete-btn" (click)="bannerDraft.imageUrl=''" style="padding:6px 12px;font-size:0.8rem">✕ Remove</button></div>}<label class="full">Banner Section / Placement *<select name="btype" [(ngModel)]="bannerDraft.type"><option value="BANNER">Top Hero Slider Banner</option><option value="CAMPAIGN_BANNER">Second Campaign Banner (Dual Cards)</option></select></label><label class="full">Eyebrow Tag (Kicker)<input name="btag" [(ngModel)]="bannerDraft.tag" placeholder="e.g. ✦ BRITISH HEATING & LUXURY BATHROOMS · 2026 or DESIGN-LED HEATING"></label><label class="full">Banner Headline (Title) *<input name="btitle" [(ngModel)]="bannerDraft.title" required placeholder="e.g. Designer Radiators or Luxury Heating Built for Considered Homes."></label><label class="full">Subtitle / Body Description<textarea name="bbody" rows="3" [(ngModel)]="bannerDraft.body" placeholder="e.g. Architectural warmth in statement finishes with superior heat outputs..."></textarea></label><label>Primary Button Text<input name="bbtnText" [(ngModel)]="bannerDraft.buttonText" placeholder="e.g. Shop Collection → or Explore Heating Range →"></label><label>Target Link / Section Anchor<input name="blinkUrl" [(ngModel)]="bannerDraft.linkUrl" placeholder="e.g. /category/Radiators or #new-arrivals"></label><label>Slide Order (Position)<input type="number" min="1" step="1" name="bsortOrder" [(ngModel)]="bannerDraft.sortOrder" placeholder="1"></label><label>Publication Status<select name="bstatus" [(ngModel)]="bannerDraft.status"><option value="PUBLISHED">PUBLISHED (Active on Storefront)</option><option value="DRAFT">DRAFT (Hidden from Storefront)</option></select></label><div class="full image-upload-field"><span>Banner Featured / Background Image</span><div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap"><input name="bimgUrl" type="text" [(ngModel)]="bannerDraft.imageUrl" placeholder="https://... or /api/product-images/..." style="flex:1;min-width:200px"><input type="file" #bannerFileInput accept="image/jpeg,image/png,image/webp" (change)="onBannerFileSelected($event)" style="display:none"><button type="button" class="primary" (click)="bannerFileInput.click()" style="white-space:nowrap;padding:10px 14px;display:flex;align-items:center;gap:6px"><span>✂</span> Upload &amp; Crop Banner</button><button type="button" class="secondary" (click)="openMediaPicker('banner')" style="white-space:nowrap;padding:10px 14px">🖼 Pick Media</button></div></div><div class="form-actions full"><button type="button" class="secondary" (click)="closeModal()">Cancel</button><button type="submit" class="primary" [disabled]="savingBanner()">{{savingBanner()?'Saving & Syncing…':'💾 Save Banner & Sync'}}</button></div></form>}
+  @if(modal()!.type==='banner'){<form (ngSubmit)="saveBanner()" class="form-grid">@if(bannerDraft.imageUrl){<div class="product-edit-preview full" style="display:flex;align-items:center;gap:16px;background:#f8fafc;padding:12px 16px;border-radius:8px;border:1px solid #e2e8f0">@if(isVideoUrl(bannerDraft.imageUrl)){<video [src]="bannerDraft.imageUrl" autoplay muted loop playsinline [muted]="true" style="width:120px;height:70px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1;background:#0f172a"></video>}@else{<img [src]="bannerDraft.imageUrl" [alt]="bannerDraft.title" style="width:120px;height:70px;object-fit:cover;border-radius:6px;border:1px solid #cbd5e1">}<div style="flex:1"><strong style="font-size:0.92rem;display:block">{{isVideoUrl(bannerDraft.imageUrl) ? 'Banner Video Preview' : isGifUrl(bannerDraft.imageUrl) ? 'Banner GIF Preview' : 'Banner Image Preview'}}</strong><small class="muted" style="word-break:break-all">{{bannerDraft.imageUrl}}</small></div>@if(!isVideoUrl(bannerDraft.imageUrl) && !isGifUrl(bannerDraft.imageUrl)){<button type="button" class="secondary" (click)="cropExistingBanner()" style="padding:6px 12px;font-size:0.8rem">✂ Recrop Image</button>}<button type="button" class="delete-btn" (click)="bannerDraft.imageUrl=''" style="padding:6px 12px;font-size:0.8rem">✕ Remove</button></div>}<label class="full">Banner Section / Placement *<select name="btype" [(ngModel)]="bannerDraft.type"><option value="BANNER">Top Hero Slider Banner</option><option value="CAMPAIGN_BANNER">Second Campaign Banner (Dual Cards)</option></select></label><label class="full">Eyebrow Tag (Kicker)<input name="btag" [(ngModel)]="bannerDraft.tag" placeholder="e.g. ✦ BRITISH HEATING & LUXURY BATHROOMS · 2026 or DESIGN-LED HEATING"></label><label class="full">Banner Headline (Title) *<input name="btitle" [(ngModel)]="bannerDraft.title" required placeholder="e.g. Designer Radiators or Luxury Heating Built for Considered Homes."></label><label class="full">Subtitle / Body Description<textarea name="bbody" rows="3" [(ngModel)]="bannerDraft.body" placeholder="e.g. Architectural warmth in statement finishes with superior heat outputs..."></textarea></label><label>Primary Button Text<input name="bbtnText" [(ngModel)]="bannerDraft.buttonText" placeholder="e.g. Shop Collection → or Explore Heating Range →"></label><label>Target Link / Section Anchor<input name="blinkUrl" [(ngModel)]="bannerDraft.linkUrl" placeholder="e.g. /category/Radiators or #new-arrivals"></label><label>Slide Order (Position)<input type="number" min="1" step="1" name="bsortOrder" [(ngModel)]="bannerDraft.sortOrder" placeholder="1"></label><label>Publication Status<select name="bstatus" [(ngModel)]="bannerDraft.status"><option value="PUBLISHED">PUBLISHED (Active on Storefront)</option><option value="DRAFT">DRAFT (Hidden from Storefront)</option></select></label><div class="full image-upload-field"><span>Banner Background — Image, GIF or Video</span><div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap"><input name="bimgUrl" type="text" [(ngModel)]="bannerDraft.imageUrl" placeholder="https://... or /api/product-images/..." style="flex:1;min-width:200px"><input type="file" #bannerFileInput accept="image/jpeg,image/png,image/webp" (change)="onBannerFileSelected($event)" style="display:none"><button type="button" class="primary" (click)="bannerFileInput.click()" style="white-space:nowrap;padding:10px 14px;display:flex;align-items:center;gap:6px"><span>✂</span> Upload &amp; Crop Banner</button><input type="file" #bannerMediaInput accept="video/mp4,video/webm,image/gif" (change)="onBannerMediaSelected($event)" style="display:none"><button type="button" class="secondary" [disabled]="uploadingBannerMedia()" (click)="bannerMediaInput.click()" style="white-space:nowrap;padding:10px 14px">{{uploadingBannerMedia() ? 'Uploading… ' + bannerMediaProgress() + '%' : '🎬 Upload Video / GIF'}}</button><button type="button" class="secondary" (click)="openMediaPicker('banner')" style="white-space:nowrap;padding:10px 14px">🖼 Pick Media</button></div><small class="muted" style="display:block;margin-top:6px">Video: MP4 or WebM, up to 30 MB — plays muted on a loop (keep it under 15 seconds and about 5 MB for fast loading). GIF: up to 15 MB, shown without cropping. Visitors who turn off motion in their device settings see the plain background colour instead of the video.</small></div><div class="form-actions full"><button type="button" class="secondary" (click)="closeModal()">Cancel</button><button type="submit" class="primary" [disabled]="savingBanner()">{{savingBanner()?'Saving & Syncing…':'💾 Save Banner & Sync'}}</button></div></form>}
 
   @if(modal()!.type==='navMenu'){
     <form (ngSubmit)="saveNavMenu()" style="display:flex;flex-direction:column;gap:18px">
@@ -1485,6 +1487,42 @@ const authInterceptor=(req:any,next:any)=>{
   </section>
 </div>
 }
+<ng-template #themeSettingsView>
+  <div class="page-head"><div><p class="eyebrow">SETTINGS</p><h1>Theme &amp; Colours</h1><p>Every colour used on the storefront. Changes go live on the website as soon as you save.</p></div>
+    <div class="head-actions" style="display:flex;gap:8px"><button type="button" class="secondary" (click)="resetAllTheme()">Reset all to default</button><button type="button" class="primary" [disabled]="savingTheme() || !themeDirty()" (click)="saveTheme()">{{savingTheme() ? 'Saving…' : 'Save colours'}}</button></div></div>
+  @if(loadingTheme()){<section class="panel"><div class="loading-state">Loading colours…</div></section>}@else{
+  <div class="theme-layout">
+    <div class="theme-groups">
+      @for(group of themeGroups(); track group.name){
+        <section class="panel theme-group">
+          <div class="panel-head"><div><h2>{{group.name}}</h2></div></div>
+          @for(t of group.tokens; track t.key){
+            <div class="theme-row">
+              <input type="color" [value]="themeColors[t.key]" (input)="setThemeColor(t.key, $any($event.target).value)" [attr.aria-label]="t.label">
+              <div class="theme-row-text"><strong>{{t.label}}</strong><small class="muted">{{t.where}}</small></div>
+              <input class="theme-hex" [ngModel]="themeColors[t.key]" (ngModelChange)="setThemeHex(t.key, $event)" [name]="'hex-' + t.key" maxlength="7" spellcheck="false">
+              <button type="button" class="link-btn" [disabled]="themeColors[t.key] === themeDefaults[t.key]" (click)="setThemeColor(t.key, themeDefaults[t.key])" [title]="'Default ' + themeDefaults[t.key]">Reset</button>
+            </div>
+          }
+        </section>
+      }
+    </div>
+    <div class="theme-preview-wrap">
+      <p class="eyebrow">LIVE PREVIEW</p>
+      <div class="theme-preview" [ngStyle]="themePreviewVars()">
+        <div class="tp-top">Free UK delivery over £499</div>
+        <div class="tp-header"><strong>THE HEATING &amp; PLUMBING</strong><span>Radiators · Towel Rails · Valves</span></div>
+        <div class="tp-hero"><small>DESIGN-LED HEATING</small><h3>Designer Radiators</h3><button type="button">Shop collection →</button></div>
+        <div class="tp-body">
+          <div class="tp-card"><div class="tp-img"></div><span class="tp-badge">NEW</span><strong>Column Radiator 600mm</strong><span class="tp-stars">★★★★★</span><span class="tp-price">£249.00</span><span class="tp-stock">In stock</span><button type="button">Add to basket</button></div>
+          <div class="tp-card"><div class="tp-img"></div><span class="tp-badge sale">SALE</span><strong>Towel Rail Chrome</strong><span class="tp-muted">Made to order · 2-3 weeks</span><span class="tp-price">£129.00</span><span class="tp-error">Only 2 left</span><button type="button" class="ghost">View details</button></div>
+        </div>
+        <div class="tp-footer">© The Heating &amp; Plumbing</div>
+      </div>
+      @if(themeUpdatedAt()){<small class="muted">Last saved {{themeUpdatedAt() | date:'d MMM y, HH:mm'}}</small>}
+    </div>
+  </div>}
+</ng-template>
 <ng-template #shippingSettingsView>
   <div class="page-head"><div><p class="eyebrow">SETTINGS</p><h1>Shipping Settings</h1><p>Manage delivery rates and check postcode eligibility.</p></div></div>
   <section class="panel">
@@ -1923,6 +1961,7 @@ class App {
    const user = this.user();
    if (view === 'noAccess') return true;
    if (view === 'access') return !!user?.superAdmin;
+   if (view === 'themeSettings') return !!user?.modules?.includes('companySettings');
    return !!user?.modules?.includes(view);
  }
 
@@ -2264,6 +2303,78 @@ class App {
  shippingPreviewWeight: number | null = null;
  shippingPreviewSuppliers = '';
  shippingPreviewResult = signal('');
+
+ loadingTheme = signal(false);
+ savingTheme = signal(false);
+ themeTokens = signal<{key:string; defaultValue:string; group:string; label:string; where:string}[]>([]);
+ themeUpdatedAt = signal<string | null>(null);
+ themeColors: {[key:string]: string} = {};
+ themeDefaults: {[key:string]: string} = {};
+ private themeSaved = '';
+ themeVersion = signal(0);
+ themeGroups = computed(() => {
+   const groups: {name:string; tokens:any[]}[] = [];
+   for (const t of this.themeTokens()) {
+     let g = groups.find(x => x.name === t.group);
+     if (!g) groups.push(g = {name: t.group, tokens: []});
+     g.tokens.push(t);
+   }
+   return groups;
+ });
+ themeDirty = computed(() => { this.themeVersion(); return JSON.stringify(this.themeColors) !== this.themeSaved; });
+ themePreviewVars = computed(() => {
+   this.themeVersion();
+   const vars: {[k:string]: string} = {};
+   for (const [k, v] of Object.entries(this.themeColors)) vars['--' + k] = v;
+   return vars;
+ });
+
+ openThemeSettings() {
+   if (!this.canAccess('companySettings')) return;
+   this.loadingTheme.set(true);
+   this.go('themeSettings');
+   this.http.get<any>('/api/settings/theme').subscribe({
+     next: res => this.applyThemeResponse(res),
+     error: () => { this.loadingTheme.set(false); this.notify('Could not load theme colours'); }
+   });
+ }
+
+ private applyThemeResponse(res: any) {
+   this.themeTokens.set(res.tokens || []);
+   this.themeDefaults = {...(res.defaults || {})};
+   this.themeColors = {...(res.colors || {})};
+   this.themeSaved = JSON.stringify(this.themeColors);
+   this.themeUpdatedAt.set(res.updatedAt || null);
+   this.loadingTheme.set(false);
+   this.themeVersion.update(v => v + 1);
+ }
+
+ setThemeColor(key: string, value: string) {
+   if (!/^#[0-9a-fA-F]{6}$/.test(value || '')) return;
+   this.themeColors = {...this.themeColors, [key]: value.toLowerCase()};
+   this.themeVersion.update(v => v + 1);
+ }
+
+ setThemeHex(key: string, value: string) {
+   let v = (value || '').trim();
+   if (v && !v.startsWith('#')) v = '#' + v;
+   if (/^#[0-9a-fA-F]{3}$/.test(v)) v = '#' + v.slice(1).split('').map(c => c + c).join('');
+   this.setThemeColor(key, v);
+ }
+
+ resetAllTheme() {
+   if (!confirm('Reset every storefront colour to the default palette? Nothing changes on the website until you save.')) return;
+   this.themeColors = {...this.themeDefaults};
+   this.themeVersion.update(v => v + 1);
+ }
+
+ saveTheme() {
+   this.savingTheme.set(true);
+   this.http.put<any>('/api/settings/theme', {colors: this.themeColors}).subscribe({
+     next: res => { this.applyThemeResponse(res); this.savingTheme.set(false); this.notify('Colours saved — the storefront updates on the next page load'); },
+     error: err => { this.savingTheme.set(false); this.notify(err?.error?.message || 'Could not save colours'); }
+   });
+ }
 
  openShippingSettings() {
    if (!this.canAccess('shippingSettings')) return;
@@ -4494,6 +4605,39 @@ exportMediaManifestCsv(){
   private cropStartWidth = 0;
   private cropStartHeight = 0;
   private cropAction: 'move'|'nw'|'ne'|'sw'|'se'|'n'|'s'|'e'|'w' = 'move';
+
+  isVideoUrl(url?: string | null): boolean { return !!url && /\.(mp4|webm)(\?|#|$)/i.test(url); }
+  isGifUrl(url?: string | null): boolean { return !!url && /\.gif(\?|#|$)/i.test(url); }
+  uploadingBannerMedia = signal(false);
+  bannerMediaProgress = signal(0);
+
+  /** Videos and GIFs are uploaded as they are (cropping would flatten a GIF and can't apply to video). */
+  onBannerMediaSelected(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const isVideo = /^video\/(mp4|webm)$/.test(file.type) || /\.(mp4|webm)$/i.test(file.name);
+    const isGif = file.type === 'image/gif' || /\.gif$/i.test(file.name);
+    if (!isVideo && !isGif) { this.notify('Choose an MP4 or WebM video, or a GIF'); return; }
+    const limit = isVideo ? 30 : 15;
+    if (file.size > limit * 1024 * 1024) { this.notify(`${isVideo ? 'Videos' : 'GIFs'} can be up to ${limit} MB. This file is ${(file.size / 1024 / 1024).toFixed(1)} MB`); return; }
+    const form = new FormData();
+    form.append('file', file);
+    this.uploadingBannerMedia.set(true);
+    this.bannerMediaProgress.set(0);
+    this.http.post<any>('/api/banners/media', form, { reportProgress: true, observe: 'events' }).subscribe({
+      next: (ev: any) => {
+        if (ev.type === 1 && ev.total) this.bannerMediaProgress.set(Math.round(100 * ev.loaded / ev.total));
+        if (ev.type === 4) {
+          this.bannerDraft.imageUrl = ev.body?.url || '';
+          this.uploadingBannerMedia.set(false);
+          this.notify(isVideo ? 'Video uploaded — save the banner to publish it' : 'GIF uploaded — save the banner to publish it');
+        }
+      },
+      error: err => { this.uploadingBannerMedia.set(false); this.notify(err?.error?.message || 'Upload failed. Check the file and try again'); }
+    });
+  }
 
   onBannerFileSelected(event: Event) {
     const input = event.target as HTMLInputElement;

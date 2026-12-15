@@ -940,3 +940,41 @@ aside nav p { font-size: 0.72rem !important; }
 .badge.amber{background:#fdf3e2;color:#8a5a0b;border-color:#f3dcae}
 .link-btn{border:0;background:none;padding:0;color:#2e7564;font-weight:700;text-decoration:underline;cursor:pointer;font-size:inherit}
 @media (max-width:900px){.drive-rules{grid-template-columns:1fr}}
+
+/* Settings > Theme & Colours */
+.theme-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+.theme-groups { display: grid; gap: 14px; }
+.theme-group .panel-head { margin-bottom: 4px; }
+.theme-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) 96px auto; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid #eef0f3; }
+.theme-row:first-of-type { border-top: 0; }
+.theme-row input[type=color] { width: 44px; height: 34px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; }
+.theme-row-text strong { display: block; font-size: .9rem; }
+.theme-row-text small { display: block; font-size: .78rem; line-height: 1.35; }
+.theme-hex { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .85rem; text-transform: lowercase; padding: 7px 8px; }
+.link-btn { background: none; border: 0; color: #2563eb; font-size: .8rem; cursor: pointer; padding: 4px 6px; }
+.link-btn:disabled { color: #cbd5e1; cursor: default; }
+.theme-preview-wrap { position: sticky; top: 16px; }
+.theme-preview { border: 1px solid #d7dde5; border-radius: 10px; overflow: hidden; background: var(--page); color: var(--text); font-size: 12px; box-shadow: 0 8px 24px rgba(15, 23, 42, .08); margin: 6px 0 8px; }
+.theme-preview .tp-top { background: var(--primaryDark); color: var(--onDark); text-align: center; padding: 5px; font-size: 11px; }
+.theme-preview .tp-header { background: var(--page); border-bottom: 1px solid var(--border); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.theme-preview .tp-header strong { color: var(--primary); letter-spacing: .04em; }
+.theme-preview .tp-header span { color: var(--textSoft); font-size: 11px; }
+.theme-preview .tp-hero { background: var(--primary); color: var(--onDark); padding: 18px 14px; }
+.theme-preview .tp-hero small { color: var(--accentOnDark); letter-spacing: .1em; font-size: 10px; }
+.theme-preview .tp-hero h3 { margin: 4px 0 10px; color: var(--onDark); font-size: 18px; }
+.theme-preview button { background: var(--accent); color: var(--onDark); border: 0; border-radius: 4px; padding: 7px 10px; font-size: 11px; font-weight: 600; }
+.theme-preview button:hover { background: var(--accentHover); }
+.theme-preview button.ghost { background: var(--page); color: var(--primary); border: 1px solid var(--borderStrong); }
+.theme-preview .tp-body { background: var(--surface); padding: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.theme-preview .tp-card { position: relative; background: var(--page); border: 1px solid var(--border); border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.theme-preview .tp-img { height: 54px; background: var(--surfaceAlt); border-radius: 4px; }
+.theme-preview .tp-badge { position: absolute; top: 12px; left: 12px; background: var(--accentSoft); color: var(--accent); border: 1px solid var(--accentBorder); font-size: 9px; font-weight: 700; padding: 1px 5px; border-radius: 3px; }
+.theme-preview .tp-badge.sale { background: var(--dangerSoft); color: var(--danger); border-color: var(--dangerBorder); }
+.theme-preview .tp-card strong { color: var(--text); font-size: 11px; }
+.theme-preview .tp-stars { color: var(--star); font-size: 10px; }
+.theme-preview .tp-muted { color: var(--textMuted); font-size: 10px; }
+.theme-preview .tp-price { color: var(--primary); font-weight: 700; }
+.theme-preview .tp-stock { color: var(--success); background: var(--successSoft); border: 1px solid var(--successBorder); font-size: 10px; padding: 1px 5px; border-radius: 3px; width: fit-content; }
+.theme-preview .tp-error { color: var(--danger); font-size: 10px; }
+.theme-preview .tp-footer { background: var(--primaryDark); color: var(--textFaint); padding: 8px 12px; font-size: 10px; }
+@media (max-width: 1100px) { .theme-layout { grid-template-columns: 1fr; } .theme-preview-wrap { position: static; } }

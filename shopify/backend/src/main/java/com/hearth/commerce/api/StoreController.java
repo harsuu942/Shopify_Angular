@@ -995,6 +995,18 @@ public class StoreController {
     );
   }
 
+  /** Storefront colours chosen in Admin > Settings > Theme & colours (empty = use the built-in palette). */
+  @GetMapping("/cms/theme")
+  public Map<String,Object> theme(){
+    try {
+      var theme = restClient.get().uri("/api/internal/theme")
+        .retrieve()
+        .body(new ParameterizedTypeReference<Map<String,Object>>(){});
+      if(theme != null) return theme;
+    } catch(Exception ignored){}
+    return Map.of();
+  }
+
   @GetMapping("/cms/campaigns")
   public List<Map<String,Object>> campaigns(){
     try {

@@ -351,14 +351,17 @@ export class App {
 
   heroBannerBg = computed(() => {
     const list = this.heroBanners();
-    if (!list.length) return '#E87722';
+    if (!list.length) return 'var(--thp-accent, #E87722)';
     const idx = Math.min(this.currentBannerIndex(), list.length - 1);
     const cur = list[idx >= 0 ? idx : 0];
+    const shade = 'linear-gradient(90deg, rgba(var(--thp-primary-rgb, 51, 63, 72), 0.48) 0%, rgba(var(--thp-primary-rgb, 51, 63, 72), 0.18) 45%, rgba(var(--thp-primary-rgb, 51, 63, 72), 0.02) 100%)';
+    // video slides: the <video> layer and its shade are drawn in the template; this colour shows while it loads
+    if (cur?.imageUrl && this.isVideoUrl(cur.imageUrl)) return `${shade}, linear-gradient(var(--thp-primary, #333f48), var(--thp-primary, #333f48))`;
     if (cur?.imageUrl) {
       const imgUrl = this.imageSrc(cur.imageUrl);
-      return `linear-gradient(90deg, rgba(51, 63, 72,0.48) 0%, rgba(51, 63, 72,0.18) 45%, rgba(51, 63, 72,0.02) 100%), url('${imgUrl}')`;
+      return `${shade}, url('${imgUrl}')`;
     }
-    return '#E87722';
+    return 'var(--thp-accent, #E87722)';
   });
 
   heroPreviewProducts = computed(() => {
@@ -467,8 +470,111 @@ export class App {
     return withImg.length ? withImg.slice(0, 8) : list.slice(0, 8);
   });
 
+  /** "View all products": the full catalogue in the category layout (URL /?category=all). */
+  browseAll = signal(false);
+  /** Header shrinks once the page scrolls; the category bar tucks away while scrolling down. */
+  headerCompact = signal(false);
+  navTucked = signal(false);
+  /** One floating support button (WhatsApp, call, enquiry form). */
+  fabOpen = signal(false);
+  /** Category filters open as a bottom sheet on phones and tablets. */
+  filtersSheetOpen = signal(false);
+  /** Footer link lists open one at a time on phones. */
+  footerOpenSection = signal('');
+  /** Phone-only Add to Basket bar once the main button has scrolled out of view. */
+  showStickyBuy = signal(false);
+  private lastScrollY = 0;
+  private scrollTicking = false;
+
+  @HostListener('window:scroll')
+  onWindowScroll() {
+    if (this.scrollTicking) return;
+    this.scrollTicking = true;
+    requestAnimationFrame(() => {
+      this.scrollTicking = false;
+      const y = window.scrollY || 0;
+      const compact = y > 140;
+      if (compact !== this.headerCompact()) this.headerCompact.set(compact);
+      const tuck = y > 320 && y > this.lastScrollY + 2 ? true : (y < this.lastScrollY - 2 || y <= 320 ? false : this.navTucked());
+      if (tuck !== this.navTucked()) this.navTucked.set(tuck);
+      this.lastScrollY = y;
+      let sticky = false;
+      if (this.view() === 'product' && window.innerWidth < 992) {
+        const btn = document.querySelector('.bh-main-add-btn');
+        sticky = !!btn && btn.getBoundingClientRect().bottom < 60;
+      }
+      if (sticky !== this.showStickyBuy()) this.showStickyBuy.set(sticky);
+    });
+  }
+
+  toggleFooterSection(name: string) {
+    this.footerOpenSection.set(this.footerOpenSection() === name ? '' : name);
+  }
+
+  /** Card pricing: only show a "was" price and saving when the product really has a discount. */
+  cardDiscount(p: Product): number {
+    const d = Number(p.discountPercent) || 0;
+    return d > 0 && d < 100 ? Math.round(d) : 0;
+  }
+
+  cardWasPrice(p: Product): number {
+    const d = this.cardDiscount(p);
+    return d ? Math.round(this.displayPrice(p) / (1 - d / 100) * 100) / 100 : 0;
+  }
+
+  /** Keep the address bar in step with the category being browsed, so it can be shared and bookmarked. */
+  private pushCategoryUrl(category: string, sub = '') {
+    try {
+      let url = '/';
+      if (category) {
+        url = `/?category=${encodeURIComponent(category)}`;
+        if (sub) url += `&sub=${encodeURIComponent(sub)}`;
+      }
+      const current = window.location.pathname + window.location.search;
+      if (current !== url) window.history.pushState({ view: 'shop', category, sub }, '', url);
+    } catch (_) {}
+  }
+
+  /** Open the category named in the URL (first load, back/forward). Returns true when one was applied. */
+  private applyCategoryFromUrl(): boolean {
+    const params = new URLSearchParams(window.location.search);
+    const cat = params.get('category');
+    if (!cat) return false;
+    if (cat === 'all') {
+      this.resetCatalogueFilters();
+      this.browseAll.set(true);
+      this.view.set('shop');
+      this.load();
+    } else {
+      this.resetCatalogueFilters();
+      this.category = cat;
+      this.selectedSubcategory.set(params.get('sub') || '');
+      this.view.set('shop');
+      this.load();
+    }
+    return true;
+  }
+
+  private resetCatalogueFilters() {
+    this.category = '';
+    this.query = '';
+    this.browseAll.set(false);
+    this.selectedSubcategory.set('');
+    this.selectedCategories.set([]);
+    this.selectedColours.set([]);
+    this.selectedBrands.set([]);
+    this.minPrice.set(0);
+    this.maxPrice.set(9999);
+    this.btuRange.set('all');
+    this.inStockOnly.set(false);
+    this.activeNavHover.set(null);
+    this.mobileNavOpen.set(false);
+    this.filtersSheetOpen.set(false);
+    this.selected.set(null);
+  }
+
   isBrowsingCategory = computed(() => {
-    return !!(this.category || this.selectedSubcategory() || this.inStockOnly() || this.selectedCategories().length > 0 || Object.keys(this.selectedCustomFilters()).length > 0);
+    return !!(this.browseAll() || this.category || this.selectedSubcategory() || this.inStockOnly() || this.selectedCategories().length > 0 || Object.keys(this.selectedCustomFilters()).length > 0);
   });
 
   currentSubcategoryLabel = computed(() => {
@@ -2427,6 +2533,11 @@ export class App {
       if (productId) {
         url += `&id=${encodeURIComponent(productId)}`;
       }
+    } else if (this.browseAll()) {
+      url = '/?category=all';
+    } else if (this.category) {
+      url = `/?category=${encodeURIComponent(this.category)}`;
+      if (this.selectedSubcategory()) url += `&sub=${encodeURIComponent(this.selectedSubcategory())}`;
     }
     window.history.pushState({ view: targetView, productId }, '', url);
   }
@@ -2496,6 +2607,8 @@ export class App {
     // Register popstate listener for browser back/forward buttons beside URL
     window.addEventListener('popstate', (event: PopStateEvent) => {
       this.isPopState = true;
+      // The flag is only meant for the history update this navigation triggers; never let it linger.
+      setTimeout(() => { this.isPopState = false; }, 60);
       const state = event.state;
       let targetView = state?.view;
       let targetPid = state?.productId;
@@ -2512,6 +2625,13 @@ export class App {
           return;
         }
       }
+      if (targetView === 'shop') {
+        if (this.applyCategoryFromUrl()) return;
+        if (this.isBrowsingCategory()) {
+          this.resetCatalogueFilters();
+          this.load();
+        }
+      }
       this.view.set(targetView as any);
     });
 
@@ -2526,6 +2646,9 @@ export class App {
     if (initView && initView !== 'shop') {
       this.view.set(initView as any);
       window.history.replaceState({ view: initView, productId: initPid }, '', window.location.href);
+    } else if (initParams.get('category')) {
+      window.history.replaceState({ view: 'shop', category: initParams.get('category') }, '', window.location.href);
+      setTimeout(() => this.applyCategoryFromUrl(), 0);
     } else {
       window.history.replaceState({ view: 'shop' }, '', '/');
     }
@@ -2596,6 +2719,7 @@ export class App {
       error: () => {}
     });
     this.calculateBtu();
+    this.loadTheme();
     this.loadCmsBanner();
     this.loadStripeConfig();
 
@@ -2678,6 +2802,46 @@ export class App {
     if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     return name.slice(0, 2).toUpperCase();
   }
+
+  /** Storefront colours set in Admin > Settings > Theme & colours. Applied as CSS variables on <html>;
+   *  the last theme is cached so index.html can apply it before the first paint. */
+  loadTheme() {
+    this.http.get<any>(`/api/cms/theme?_t=${Date.now()}`).subscribe({
+      next: theme => {
+        const colors = theme && typeof theme.colors === 'object' ? theme.colors : null;
+        if (!colors) return;
+        App.applyTheme(colors);
+        try { localStorage.setItem('thp-theme', JSON.stringify({ v: theme.version || 0, colors })); } catch { /* storage unavailable */ }
+      },
+      error: () => {}
+    });
+  }
+
+  static applyTheme(colors: { [key: string]: string }) {
+    const root = document.documentElement;
+    for (const [key, value] of Object.entries(colors || {})) {
+      if (!/^#[0-9a-fA-F]{6}$/.test(value || '')) continue;
+      const name = '--thp-' + key.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+      const n = parseInt(value.slice(1), 16);
+      root.style.setProperty(name, value);
+      root.style.setProperty(name + '-rgb', `${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}`);
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta && colors['primary']) meta.setAttribute('content', colors['primary']);
+  }
+
+  /** Banner media: .mp4 / .webm play as muted looping video; images and GIFs stay backgrounds. */
+  isVideoUrl(url?: string | null): boolean {
+    return !!url && /\.(mp4|webm)(\?|#|$)/i.test(url);
+  }
+
+  heroVideo = computed(() => {
+    const list = this.heroBanners();
+    if (!list.length) return '';
+    const idx = Math.min(this.currentBannerIndex(), list.length - 1);
+    const cur = list[idx >= 0 ? idx : 0];
+    return this.isVideoUrl(cur?.imageUrl) ? this.imageSrc(cur.imageUrl) : '';
+  });
 
   loadCmsBanner() {
     const refreshKey=Date.now();
@@ -3161,6 +3325,9 @@ export class App {
   }
 
   chooseParentCategory(categoryName: string) {
+    this.browseAll.set(false);
+    this.filtersSheetOpen.set(false);
+    this.pushCategoryUrl(categoryName);
     this.category = categoryName;
     this.selectedSubcategory.set('');
     this.selectedCategories.set([]);
@@ -3203,6 +3370,9 @@ export class App {
     this.inStockOnly.set(false);
     this.activeNavHover.set(null);
     this.mobileNavOpen.set(false);
+    this.browseAll.set(false);
+    this.filtersSheetOpen.set(false);
+    this.pushCategoryUrl(this.category, item.query || '');
     this.selected.set(null);
     this.view.set('shop');
     this.load();
@@ -3238,6 +3408,8 @@ export class App {
   }
 
   goHome() {
+    this.browseAll.set(false);
+    this.filtersSheetOpen.set(false);
     this.category = '';
     this.query = '';
     this.selectedSubcategory.set('');
@@ -3265,6 +3437,8 @@ export class App {
 
   showAllProducts() {
     this.goHome();
+    this.browseAll.set(true);
+    try { window.history.pushState({ view: 'shop', category: 'all' }, '', '/?category=all'); } catch (_) {}
   }
 
   showInStock() {
@@ -3365,8 +3539,15 @@ export class App {
   }
 
   scrollProducts() {
+    if (!this.isBrowsingCategory() && !this.query) {
+      this.showAllProducts();
+      return;
+    }
     setTimeout(() => {
-      document.getElementById('products')?.scrollIntoView({ behavior: 'smooth' });
+      const grid = document.querySelector('.category-grid-area, .clean-product-grid');
+      if (!grid) return;
+      const top = grid.getBoundingClientRect().top + window.scrollY - 90;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
     }, 50);
   }
 

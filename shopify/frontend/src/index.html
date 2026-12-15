@@ -16,6 +16,24 @@
 
   <!-- Mobile & Theme Styling -->
   <meta name="theme-color" content="#262f36">
+  <script>
+    /* Apply the storefront colours saved in Admin (cached by the app) before the first paint. */
+    (function () {
+      try {
+        var t = JSON.parse(localStorage.getItem('thp-theme') || 'null');
+        if (!t || !t.colors) return;
+        var root = document.documentElement;
+        for (var k in t.colors) {
+          var v = t.colors[k];
+          if (!/^#[0-9a-fA-F]{6}$/.test(v)) continue;
+          var name = '--thp-' + k.replace(/[A-Z]/g, function (c) { return '-' + c.toLowerCase(); });
+          var n = parseInt(v.slice(1), 16);
+          root.style.setProperty(name, v);
+          root.style.setProperty(name + '-rgb', ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255));
+        }
+      } catch (e) { /* no saved theme */ }
+    })();
+  </script>
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="THP Heating">

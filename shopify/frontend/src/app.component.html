@@ -50,7 +50,7 @@
 }
 
 <!-- MAIN SITE HEADER -->
-<header class="main-site-header">
+<header class="main-site-header" [class.is-compact]="headerCompact()" [class.nav-tucked]="navTucked() && !activeNavHover()">
   <div class="header-core container-fluid">
     <!-- Mobile Hamburger Toggle -->
     <button class="mobile-toggle-btn d-lg-none" (click)="mobileNavOpen.set(true)" aria-label="Open navigation menu">
@@ -172,7 +172,7 @@
         <div class="nav-item-dropdown" (mouseenter)="openNavMenu(menu.id)" (mouseleave)="closeNavMenu(menu.id)">
           <button 
             class="nav-category-trigger" 
-            [class.active]="category && categoryMatches(category, menu.category)"
+            [class.active]="!!category && category.toLowerCase() === (menu.category || '').toLowerCase()"
             [class.expanded]="activeNavHover() === menu.id"
             (click)="onMenuHeaderClick(menu, $event)"
             aria-haspopup="true"
@@ -299,14 +299,9 @@
         <div class="drawer-category-group">
           <div class="drawer-category-header">
             <button class="drawer-parent-btn" (click)="chooseParentCategory(menu.category)">
-              @if(menu.imageUrl) {
-                <img [src]="imageSrc(menu.imageUrl)" class="drawer-cat-thumb" [alt]="menu.title" (error)="imageFailed($event)">
-              } @else {
-                <span>{{menu.icon}}</span>
-              }
               <strong>{{menu.title}}</strong>
             </button>
-            <button class="drawer-expand-btn" (click)="toggleMobileCategory(menu.id)">
+            <button class="drawer-expand-btn" (click)="toggleMobileCategory(menu.id)" [attr.aria-expanded]="expandedMobileMenu() === menu.id" [attr.aria-label]="'Show ' + menu.title + ' sub-categories'">
               {{expandedMobileMenu() === menu.id ? '−' : '＋'}}
             </button>
           </div>
@@ -395,31 +390,7 @@
       } @else {
         <div class="clean-product-grid">
           @for(p of sorted(); track p.id) {
-            <article class="clean-product-card" (click)="select(p)">
-              <div class="clean-card-img-wrap">
-                <img [src]="imageSrc(p.image, p.category, p.name)" (error)="imageFailed($event, p.category, p.name)" [alt]="p.name" loading="lazy" referrerpolicy="no-referrer">
-                <span class="clean-stock-badge" [class.out-of-stock]="isProductOutOfStock(p)">{{isProductOutOfStock(p) ? 'Out of Stock' : 'In Stock'}}</span>
-              </div>
-              <div class="clean-card-info">
-                <span class="clean-brand-kicker">{{p.brand || 'THP UK'}}</span>
-                <h3 class="clean-product-title">{{p.name}}</h3>
-                <div class="clean-product-spec">
-                  <code>{{p.sku}}</code> · {{p.category || 'Heating'}}
-                </div>
-                <div class="clean-price-row">
-                  <strong class="clean-price-value">{{p.price | currency:'GBP'}}</strong>
-                  @if(getCartQty(p) > 0) {
-                    <div class="card-qty-stepper compact" (click)="$event.stopPropagation()">
-                      <button type="button" class="qty-btn minus" (click)="decrementCartQty(p, $event)" aria-label="Decrease quantity">−</button>
-                      <span class="qty-val">{{getCartQty(p)}}</span>
-                      <button type="button" class="qty-btn plus" (click)="incrementCartQty(p, $event)" aria-label="Increase quantity">＋</button>
-                    </div>
-                  } @else {
-                    <button type="button" class="clean-add-btn" [disabled]="isProductOutOfStock(p)" (click)="$event.stopPropagation();add(p)">{{isProductOutOfStock(p) ? 'Out of Stock' : '＋ Add'}}</button>
-                  }
-                </div>
-              </div>
-            </article>
+            <ng-container *ngTemplateOutlet="productCard; context: {$implicit: p}"></ng-container>
           }
         </div>
       }
@@ -514,6 +485,11 @@
 
       <!-- 4. Sort & View Controls Toolbar -->
       <div class="catalogue-toolbar mb-4">
+        <button type="button" class="mobile-filter-toggle" (click)="filtersSheetOpen.set(true)" [attr.aria-expanded]="filtersSheetOpen()">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="7" y1="12" x2="17" y2="12"/><line x1="10" y1="18" x2="14" y2="18"/></svg>
+          <span>Filter</span>
+          @if(activeFilterChips().length) {<span class="mobile-filter-count">{{activeFilterChips().length}}</span>}
+        </button>
         <div class="filter-results-label">
           <span class="filter-icon">𝄚</span>
           <strong>Filter Results</strong>
@@ -572,8 +548,14 @@
 
       <!-- 2-COLUMN FACETED LAYOUT (Left Sidebar + Right 3-Column Products Grid) -->
       <div class="category-two-col-layout">
-        <!-- LEFT FACETED SIDEBAR -->
-        <aside class="category-sidebar">
+        <!-- LEFT FACETED SIDEBAR (a bottom sheet on phones and tablets) -->
+        @if(filtersSheetOpen()) {<div class="filter-sheet-backdrop" (click)="filtersSheetOpen.set(false)"></div>}
+        <aside class="category-sidebar" [class.sheet-open]="filtersSheetOpen()" aria-label="Filters">
+          <div class="filter-sheet-head">
+            <strong>Filters</strong>
+            @if(activeFilterChips().length) {<button type="button" class="filter-sheet-clear" (click)="clearFilters()">Clear all</button>}
+            <button type="button" class="filter-sheet-close" (click)="filtersSheetOpen.set(false)" aria-label="Close filters">✕</button>
+          </div>
           <!-- Price Range Filter Card -->
           @if(activeMenuFilterOptions().showPriceFilter) {
             <div class="sidebar-filter-card">
@@ -621,13 +603,13 @@
                 @for(sub of activeMenuFilterOptions().subcategories; track sub.query || sub.label) {
                   <button type="button" class="sidebar-filter-link" [class.active]="selectedSubcategory() === sub.query" (click)="selectedSubcategory.set(selectedSubcategory() === sub.query ? '' : sub.query)" style="display:flex;align-items:center;gap:10px;text-align:left;width:100%">
                     @if(sub.imageUrl) {
-                      <img [src]="sub.imageUrl" [alt]="sub.label" style="width:26px;height:26px;object-fit:cover;border-radius:4px;border:1px solid #d7d2cb;flex-shrink:0">
+                      <img [src]="sub.imageUrl" [alt]="sub.label" style="width:26px;height:26px;object-fit:cover;border-radius:4px;border:1px solid var(--thp-border-strong, #d7d2cb);flex-shrink:0">
                     } @else {
                       <span style="font-size:1.1rem;line-height:1;width:26px;text-align:center;flex-shrink:0">📁</span>
                     }
                     <span style="flex:1">{{sub.label}}</span>
                     @if(sub.badge) {
-                      <span style="font-size:0.66rem;font-weight:700;padding:2px 6px;border-radius:4px;background:#fff2ec;color:#e87722;border:1px solid #fed7aa;flex-shrink:0">{{sub.badge}}</span>
+                      <span style="font-size:0.66rem;font-weight:700;padding:2px 6px;border-radius:4px;background:var(--thp-accent-soft, #fff2ec);color:var(--thp-accent, #e87722);border:1px solid var(--thp-accent-border, #fed7aa);flex-shrink:0">{{sub.badge}}</span>
                     }
                   </button>
                 }
@@ -783,6 +765,9 @@
               </div>
             </div>
           }
+          <div class="filter-sheet-foot">
+            <button type="button" class="filter-sheet-apply" (click)="filtersSheetOpen.set(false); scrollProducts()">Show {{sorted().length}} {{sorted().length === 1 ? 'product' : 'products'}}</button>
+          </div>
         </aside>
 
         <!-- RIGHT PRODUCT GRID AREA -->
@@ -807,62 +792,7 @@
           } @else {
             <div class="clean-product-grid three-col-grid" [class.list-layout]="viewMode()==='list'">
               @for(p of visibleProducts(); track p.id) {
-                <article class="clean-product-card heat-plumb-card" (click)="select(p)">
-                  <!-- Badges & Wishlist -->
-                  <div class="card-top-badges">
-                    <span class="badge-price-drop">PRICE DROP</span>
-                    <button 
-                      type="button" 
-                      class="card-wishlist-circle-btn" 
-                      [class.saved]="isSaved(p)" 
-                      (click)="$event.stopPropagation(); toggleWishlist(p)" 
-                      title="Save to Wishlist">
-                      {{isSaved(p) ? '♥' : '♡'}}
-                    </button>
-                  </div>
-
-                  <div class="clean-card-img-wrap">
-                    <img [src]="imageSrc(p.image, p.category, p.name)" (error)="imageFailed($event, p.category, p.name)" [alt]="p.name" loading="lazy" referrerpolicy="no-referrer">
-                  </div>
-
-                  <div class="clean-card-info">
-                    <span class="clean-brand-kicker">{{p.brand || 'THP UK'}}</span>
-                    <h3 class="clean-product-title">{{p.name}}</h3>
-                    <div class="clean-product-spec">
-                      <code>{{p.sku}}</code> · {{p.category || 'Heating'}}
-                      @if(p.btu > 0) {
-                        · <strong>{{p.btu}} BTU</strong>
-                      }
-                    </div>
-                    <div class="clean-price-row">
-                      <div class="price-stack">
-                        <strong class="clean-price-value">{{displayPrice(p) | currency:'GBP'}}</strong>
-                        <span class="price-rrp-line">RRP {{displayPrice(p) * 1.25 | currency:'GBP'}}</span>
-                      </div>
-                      <span class="save-tag-badge">Save 20%</span>
-                    </div>
-                    <div class="card-delivery-perk">
-                      <span class="perk-check">✓</span>
-                      <span>{{isProductOutOfStock(p) ? 'Out of Stock' : 'In Stock - Next Day Delivery'}}</span>
-                    </div>
-                    @if(getCartQty(p) > 0) {
-                      <div class="card-qty-stepper w-100" (click)="$event.stopPropagation()">
-                        <button type="button" class="qty-btn minus" (click)="decrementCartQty(p, $event)" aria-label="Decrease quantity">−</button>
-                        <span class="qty-val">{{getCartQty(p)}} in basket</span>
-                        <button type="button" class="qty-btn plus" (click)="incrementCartQty(p, $event)" aria-label="Increase quantity">＋</button>
-                      </div>
-                    } @else {
-                      <button type="button" class="btn-card-add-basket" [disabled]="isProductOutOfStock(p)" (click)="$event.stopPropagation();add(p)">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-                          <line x1="3" y1="6" x2="21" y2="6"></line>
-                          <path d="M16 10a4 4 0 0 1-8 0"></path>
-                        </svg>
-                        <span>{{isProductOutOfStock(p) ? 'Out of Stock' : 'Add to Basket'}}</span>
-                      </button>
-                    }
-                  </div>
-                </article>
+                <ng-container *ngTemplateOutlet="productCard; context: {$implicit: p}"></ng-container>
               }
             </div>
 
@@ -881,6 +811,10 @@
 <main class="home-page-main">
     <!-- HERO SECTION (Heat & Plumb Reference Screenshot 1) -->
     <section class="hero-banner position-relative" [style.backgroundImage]="heroBannerBg()">
+      @if(heroVideo()) {
+        <video class="hero-video" [src]="heroVideo()" autoplay muted loop playsinline preload="metadata" aria-hidden="true" [muted]="true"></video>
+        <div class="hero-video-shade" aria-hidden="true"></div>
+      }
       <div class="hero-banner-inner container-fluid">
         @if (heroBanners().length > 1) {
           <button type="button" class="hero-slider-nav-btn prev-btn" (click)="prevBanner()" aria-label="Previous Slide">‹</button>
@@ -941,12 +875,27 @@
       </div>
     </section>
 
+    <!-- FEATURED PRODUCTS QUICK-SHOP (Hidden when searching to avoid duplicated items) -->
+    @if(!query && sorted().length) {
+      <section class="home-featured-section container-fluid">
+        <div class="section-title-wrap compact-title"><div><span class="eyebrow-tag">CUSTOMER FAVOURITES</span><h2>Featured Products</h2></div><button class="text-link-btn" (click)="showAllProducts()">View All Products →</button></div>
+        <div class="clean-product-grid featured-row">
+          @for(p of sorted().slice(0,4); track p.id) {
+            <ng-container *ngTemplateOutlet="productCard; context: {$implicit: p}"></ng-container>
+          }
+        </div>
+      </section>
+    }
+
     <!-- HIGH-IMPACT CAMPAIGN BANNERS (Dynamically Configurable from Admin) -->
     <section class="home-campaign-grid container-fluid">
       @for(camp of campaignBanners(); track camp.id || $index) {
         <button class="home-campaign"
-                [style.backgroundImage]="camp.imageUrl ? 'url(' + camp.imageUrl + ')' : ''"
+                [style.backgroundImage]="camp.imageUrl && !isVideoUrl(camp.imageUrl) ? 'url(' + camp.imageUrl + ')' : ''"
                 (click)="onCampaignClick(camp)">
+          @if(isVideoUrl(camp.imageUrl)) {
+            <video class="campaign-video" [src]="imageSrc(camp.imageUrl)" autoplay muted loop playsinline preload="metadata" aria-hidden="true" [muted]="true"></video>
+          }
           <div class="campaign-inner">
             <span class="campaign-eyebrow">{{camp.tag || 'FEATURED COLLECTION'}}</span>
             <h2 class="campaign-title">{{camp.title}}</h2>
@@ -956,34 +905,6 @@
         </button>
       }
     </section>
-
-    <!-- FEATURED PRODUCTS QUICK-SHOP (Hidden when searching to avoid duplicated items) -->
-    @if(!query) {
-      <section class="home-featured-section container-fluid">
-        <div class="section-title-wrap compact-title"><div><span class="eyebrow-tag">CUSTOMER FAVOURITES</span><h2>Featured Products</h2></div><button class="text-link-btn" (click)="scrollProducts()">View All Products →</button></div>
-        <div class="home-featured-grid">
-          @for(p of sorted().slice(0,5); track p.id) {
-            <article class="home-featured-card">
-              <button class="home-featured-photo" (click)="select(p)"><img [src]="imageSrc(activeCardImage(p))" (error)="imageFailed($event)" [alt]="p.name"></button>
-              <button class="home-featured-heart" [class.saved]="isSaved(p)" (click)="toggleWishlist(p)" aria-label="Save product">♡</button>
-              <span class="home-featured-brand">{{p.brand || 'THP Heating'}}</span>
-              <h3 (click)="select(p)">{{p.name}}</h3>
-              <div class="home-featured-price"><strong>{{displayPrice(p) | currency:'GBP'}}</strong><small> inc. VAT</small></div>
-              <div class="home-featured-stock" [class.out-of-stock]="isProductOutOfStock(p)"><i></i>{{isProductOutOfStock(p) ? 'Out of Stock' : 'In Stock'}}</div>
-              @if((!p.variants || p.variants.length <= 1) && getCartQty(p) > 0) {
-                <div class="card-qty-stepper w-100" (click)="$event.stopPropagation()">
-                  <button type="button" class="qty-btn minus" (click)="decrementCartQty(p, $event)" aria-label="Decrease quantity">−</button>
-                  <span class="qty-val">{{getCartQty(p)}} in basket</span>
-                  <button type="button" class="qty-btn plus" (click)="incrementCartQty(p, $event)" aria-label="Increase quantity">＋</button>
-                </div>
-              } @else {
-                <button class="home-add-btn" [disabled]="isProductOutOfStock(p)" (click)="p.variants.length > 1 ? select(p) : add(p)">{{isProductOutOfStock(p) ? 'Out of Stock' : (p.variants.length > 1 ? 'Select Options' : 'Add to Basket')}} →</button>
-              }
-            </article>
-          }
-        </div>
-      </section>
-    }
 
     <!-- INTERACTIVE ROOM BTU CALCULATOR WIDGET -->
     <section class="btu-calculator-section" id="btu-calculator">
@@ -1051,7 +972,7 @@
     </section>
 
         <!-- RECENT PRODUCTS & NEW ARRIVALS (CLIENT REQUIREMENT #6) -->
-    @if(!category && !query) {
+    @if(!category && !query && sorted().length) {
       <section class="home-recent-products-section container-fluid" id="new-arrivals">
         <div class="section-title-wrap compact-title">
           <div>
@@ -1064,31 +985,7 @@
 
         <div class="clean-product-grid">
           @for(p of recentProducts(); track p.id) {
-            <article class="clean-product-card" (click)="select(p)">
-              <div class="clean-card-img-wrap">
-                <img [src]="imageSrc(p.image)" (error)="imageFailed($event)" [alt]="p.name" loading="lazy" referrerpolicy="no-referrer">
-                <span class="clean-stock-badge" [class.out-of-stock]="isProductOutOfStock(p)">{{isProductOutOfStock(p) ? 'Out of Stock' : 'In Stock'}}</span>
-              </div>
-              <div class="clean-card-info">
-                <span class="clean-brand-kicker">{{p.brand || 'THP UK'}}</span>
-                <h3 class="clean-product-title">{{p.name}}</h3>
-                <div class="clean-product-spec">
-                  <code>{{p.sku}}</code> · {{p.category || 'Heating'}}
-                </div>
-                <div class="clean-price-row">
-                  <strong class="clean-price-value">{{p.price | currency:'GBP'}}</strong>
-                  @if(getCartQty(p) > 0) {
-                    <div class="card-qty-stepper compact" (click)="$event.stopPropagation()">
-                      <button type="button" class="qty-btn minus" (click)="decrementCartQty(p, $event)" aria-label="Decrease quantity">−</button>
-                      <span class="qty-val">{{getCartQty(p)}}</span>
-                      <button type="button" class="qty-btn plus" (click)="incrementCartQty(p, $event)" aria-label="Increase quantity">＋</button>
-                    </div>
-                  } @else {
-                    <button type="button" class="clean-add-btn" [disabled]="isProductOutOfStock(p)" (click)="$event.stopPropagation();add(p)">{{isProductOutOfStock(p) ? 'Out of Stock' : '＋ Add'}}</button>
-                  }
-                </div>
-              </div>
-            </article>
+            <ng-container *ngTemplateOutlet="productCard; context: {$implicit: p}"></ng-container>
           }
         </div>
       </section>
@@ -1243,9 +1140,6 @@
         <div class="bh-details-col">
           <!-- Discount / Promo Pill -->
           <div class="bh-promo-row">
-            @if(wasPrice(p) > activePrice(p)) {
-              <span class="bh-discount-pill">Save {{savingsPercent(p)}}%</span>
-            }
             <span class="bh-brand-tag">{{p.brand || 'THP Heating'}}</span>
           </div>
 
@@ -1280,22 +1174,15 @@
 
           <!-- Clean BestHeating Price Display with Dedicated Price Drop Box -->
           <div class="bh-pricing-panel">
-            @if(wasPrice(p) > activePrice(p)) {
-              <div class="bh-price-drop-badge-row">
-                <span class="pdp-badge-price-drop">PRICE DROP</span>
-                <span class="pdp-save-percent-badge">Save {{savingsPercent(p)}}%</span>
-              </div>
-            }
             <div class="bh-price-row">
-              <span class="bh-from-prefix">Only Price:</span>
               <span class="bh-price-val">{{activePrice(p) | currency:'GBP'}}</span>
               <span class="bh-vat-included">inc. VAT</span>
               <span class="bh-ex-vat-sub">({{exVatPrice(p) | currency:'GBP'}} ex. VAT)</span>
             </div>
             @if(wasPrice(p) > activePrice(p)) {
               <div class="bh-savings-row">
-                <span class="bh-rrp">Was / RRP: <del>{{wasPrice(p) | currency:'GBP'}}</del></span>
-                <span class="bh-save-badge">You Save {{savingsAmount(p) | currency:'GBP'}} ({{savingsPercent(p)}}% OFF)</span>
+                <span class="bh-rrp">Was <del>{{wasPrice(p) | currency:'GBP'}}</del></span>
+                <span class="bh-save-badge">Save {{savingsAmount(p) | currency:'GBP'}} ({{savingsPercent(p)}}%)</span>
               </div>
             }
           </div>
@@ -1364,6 +1251,33 @@
             @if(pdpShow(p,'colour') && pdpColour(p)) {
               <div class="bh-config-colour">Colour / finish: <strong>{{pdpColour(p)}}</strong></div>
             }
+            <!-- Add to Basket CTA -->
+            <div class="bh-add-to-basket-container">
+              <div class="bh-qty-box">
+                <button type="button" (click)="decreaseQty()" aria-label="Decrease quantity">−</button>
+                <span>{{productQty()}}</span>
+                <button type="button" (click)="increaseQty()" aria-label="Increase quantity">＋</button>
+              </div>
+              <button type="button" class="bh-main-add-btn" [disabled]="isSelectedConfigurationOutOfStock(p)" (click)="addMany(p)">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                  <line x1="3" y1="6" x2="21" y2="6"></line>
+                  <path d="M16 10a4 4 0 0 1-8 0"></path>
+                </svg>
+                <span>{{isSelectedConfigurationOutOfStock(p) ? 'Out of Stock' : 'Add to Basket'}}</span>
+              </button>
+            </div>
+
+            <!-- In Stock Indicator -->
+            <div class="bh-stock-row">
+              <span class="bh-green-bullet">●</span>
+              <strong>{{isSelectedConfigurationOutOfStock(p) ? 'Out of stock' : 'In stock'}}</strong>
+              <span class="bh-stock-sep">—</span>
+              <span class="bh-dispatch-msg">Dispatched via specialist tracked courier.</span>
+              @if(pdpShow(p,'availability') && pdpAvailability(p)) {<span class="bh-stock-extra">{{pdpAvailability(p)}}</span>}
+              @if(pdpShow(p,'leadTime') && pdpLeadTime(p)) {<span class="bh-stock-extra">Lead time: {{pdpLeadTime(p)}}</span>}
+            </div>
+
             <!-- Quick Specs Summary Strip -->
             @if(!isV2(p) || (pdpShow(p,'outputRows') && (currentBtu(p) || currentWatts(p))) || pdpPipeCentres(p)) {
             <div class="bh-specs-summary-strip">
@@ -1414,32 +1328,6 @@
             </div>
             }
 
-            <!-- Add to Basket CTA -->
-            <div class="bh-add-to-basket-container">
-              <div class="bh-qty-box">
-                <button type="button" (click)="decreaseQty()" aria-label="Decrease quantity">−</button>
-                <span>{{productQty()}}</span>
-                <button type="button" (click)="increaseQty()" aria-label="Increase quantity">＋</button>
-              </div>
-              <button type="button" class="bh-main-add-btn" [disabled]="isSelectedConfigurationOutOfStock(p)" (click)="addMany(p)">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-                  <line x1="3" y1="6" x2="21" y2="6"></line>
-                  <path d="M16 10a4 4 0 0 1-8 0"></path>
-                </svg>
-                <span>{{isSelectedConfigurationOutOfStock(p) ? 'Out of Stock' : 'Add to Basket'}}</span>
-              </button>
-            </div>
-
-            <!-- In Stock Indicator -->
-            <div class="bh-stock-row">
-              <span class="bh-green-bullet">●</span>
-              <strong>{{isSelectedConfigurationOutOfStock(p) ? 'Out of stock' : 'In stock'}}</strong>
-              <span class="bh-stock-sep">—</span>
-              <span class="bh-dispatch-msg">Dispatched via specialist tracked courier.</span>
-              @if(pdpShow(p,'availability') && pdpAvailability(p)) {<span class="bh-stock-extra">{{pdpAvailability(p)}}</span>}
-              @if(pdpShow(p,'leadTime') && pdpLeadTime(p)) {<span class="bh-stock-extra">Lead time: {{pdpLeadTime(p)}}</span>}
-            </div>
           </div>
 
           <!-- Matching Valves Companion -->
@@ -1475,15 +1363,15 @@
         <div class="pdp-tab-headers" role="tablist">
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'overview'" (click)="selectPdpTab('overview')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-            Overview & Highlights
+            Overview
           </button>
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'specs'" (click)="selectPdpTab('specs')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-            Technical Specifications
+            Specifications
           </button>
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'diagram'" (click)="selectPdpTab('diagram')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><path d="M2 22h20"/><path d="M6 18H2V2l16 16z"/><line x1="8" y1="18" x2="8" y2="14"/><line x1="12" y1="18" x2="12" y2="10"/><line x1="16" y1="18" x2="16" y2="6"/></svg>
-            Dimensions & Schematic
+            Dimensions
           </button>
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'delivery'" (click)="selectPdpTab('delivery')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
@@ -1492,12 +1380,12 @@
           @if(pdpShow(p,'relatedTab')) {
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'valves'" (click)="selectPdpTab('valves')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" class="me-2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-            Compatible Valves & Kits
+            Valves & Kits
           </button>
           }
           <button class="pdp-tab-btn" [class.active]="activePdpTab() === 'reviews'" (click)="selectPdpTab('reviews')" role="tab">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" class="me-2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            Customer Reviews ({{productReviews(p).length}})
+            Reviews ({{productReviews(p).length}})
           </button>
         </div>
 
@@ -1667,7 +1555,7 @@
               <h3 class="panel-heading">Dimensions & Pipework Schematic Blueprint</h3>
               <p class="panel-sub">Engineering drawing for plumbers and heating engineers showing wall bracket positions, tappings, and clearances:</p>
               @if(productTechnicalData(p)?.schematic?.imageUrl){<div class="mb-3">
-                <button type="button" class="btn btn-outline-primary btn-sm" (click)="viewDimensionsImage(p); openLightbox()" style="border-radius: 9999px; padding: 6px 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid var(--accent-blue, #0284c7); color: var(--accent-blue, #0284c7); background: rgba(2, 132, 199, 0.08);">
+                <button type="button" class="btn btn-outline-primary btn-sm" (click)="viewDimensionsImage(p); openLightbox()" style="border-radius: 9999px; padding: 6px 14px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid var(--accent-blue, var(--thp-info, #0284c7)); color: var(--accent-blue, var(--thp-info, #0284c7)); background: rgba(2, 132, 199, 0.08);">
                   <span>📐</span> View Full Blueprint in Main Gallery &amp; Fullscreen Lightbox
                 </button>
               </div>}
@@ -1966,8 +1854,8 @@
                       <p class="rev-body-text">{{rev.comment}}</p>
 
                       @if(isAdmin()) {
-                        <div class="admin-inline-moderation d-flex align-items-center gap-2 mt-2 mb-2 p-2" style="background:#f5f4f2;border-radius:6px;border:1px dashed #9a9894;">
-                          <span style="font-size:0.78rem;font-weight:700;color:#3d4952;">Admin Moderation:</span>
+                        <div class="admin-inline-moderation d-flex align-items-center gap-2 mt-2 mb-2 p-2" style="background:var(--thp-surface, #f5f4f2);border-radius:6px;border:1px dashed var(--thp-text-faint, #9a9894);">
+                          <span style="font-size:0.78rem;font-weight:700;color:var(--thp-primary-mid, #3d4952);">Admin Moderation:</span>
                           <span class="badge" [style.background]="rev.status === 'APPROVED' ? '#dcfce7' : (rev.status === 'REJECTED' ? '#fee2e2' : '#fef3c7')"
                                 [style.color]="rev.status === 'APPROVED' ? '#166534' : (rev.status === 'REJECTED' ? '#991b1b' : '#92400e')"
                                 style="font-size:0.72rem;padding:2px 6px;">{{ rev.status || 'APPROVED' }}</span>
@@ -1995,7 +1883,16 @@
         </div>
       </section>
     </div>
-  </main>
+    @if(showStickyBuy()) {
+    <div class="pdp-sticky-buy" role="region" aria-label="Add to basket">
+      <div class="pdp-sticky-info">
+        <span class="pdp-sticky-name">{{p.name}}</span>
+        <strong class="pdp-sticky-price">{{activePrice(p) | currency:'GBP'}}</strong>
+      </div>
+      <button type="button" class="pdp-sticky-btn" [disabled]="isSelectedConfigurationOutOfStock(p)" (click)="addMany(p)">{{isSelectedConfigurationOutOfStock(p) ? 'Out of stock' : 'Add to Basket'}}</button>
+    </div>
+  }
+</main>
 }
 
 <!-- ========================================================================= -->
@@ -3136,11 +3033,11 @@
               </div>
 
               <!-- Sizing Calculator CTA Card -->
-              <div class="blog-sidebar-widget p-4 rounded-3 text-center mb-4" style="background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%); border: 1px solid #fed7aa; border-left: 4px solid #e87722;">
+              <div class="blog-sidebar-widget p-4 rounded-3 text-center mb-4" style="background: linear-gradient(135deg, var(--thp-accent-soft, #fff7ed) 0%, var(--thp-accent-soft, #ffedd5) 100%); border: 1px solid var(--thp-accent-border, #fed7aa); border-left: 4px solid var(--thp-accent, #e87722);">
                 <span style="font-size: 2.2rem; display: block; margin-bottom: 8px;">📐</span>
                 <h4 class="h5 fw-bold text-dark mb-2">Need Help Sizing Your Radiator?</h4>
                 <p class="small text-muted mb-3">Calculate exact BTU & Watt requirements for any room size with our free online calculator tool.</p>
-                <button type="button" class="btn w-100 fw-bold shadow-sm" style="background-color: #e87722; border-color: #e87722; color: #fff;" (click)="scrollToBtu()">
+                <button type="button" class="btn w-100 fw-bold shadow-sm" style="background-color: var(--thp-accent, #e87722); border-color: var(--thp-accent, #e87722); color: var(--thp-on-dark, #fff);" (click)="scrollToBtu()">
                   Calculate Room BTU Now
                 </button>
               </div>
@@ -3159,7 +3056,7 @@
                           <img [src]="rel.coverImage" [alt]="rel.title" style="width: 72px; height: 56px; object-fit: cover; border-radius: 6px; flex-shrink: 0;">
                         }
                         <div>
-                          <small class="fw-bold d-block" style="font-size: 0.72rem; color: #e87722;">{{rel.category}}</small>
+                          <small class="fw-bold d-block" style="font-size: 0.72rem; color: var(--thp-accent, #e87722);">{{rel.category}}</small>
                           <h5 class="small fw-bold text-dark mb-1 text-truncate-2" style="font-size: 0.82rem; line-height: 1.3;">{{rel.title}}</h5>
                         </div>
                       </div>
@@ -3250,7 +3147,7 @@
                       {{post.excerpt}}
                     </p>
                     <div class="blog-card-footer pt-3 border-top d-flex justify-content-end align-items-center mt-auto">
-                      <button type="button" class="blog-card-read-link btn btn-link p-0 text-decoration-none fw-bold" style="color: #e87722;" (click)="readBlog(post)">
+                      <button type="button" class="blog-card-read-link btn btn-link p-0 text-decoration-none fw-bold" style="color: var(--thp-accent, #e87722);" (click)="readBlog(post)">
                         Read Guide →
                       </button>
                     </div>
@@ -3423,7 +3320,7 @@
           <textarea class="form-control" rows="4" [ngModel]="newReviewComment()" (ngModelChange)="newReviewComment.set($event)" placeholder="Share your experience regarding heat output, finish quality, delivery speed, bracket alignment, and installation..."></textarea>
         </div>
 
-        <div class="approval-notice mb-4 p-3" style="background:#f5f4f2;border:1px solid #d7d2cb;border-radius:8px;font-size:0.83rem;color:#3d4952;display:flex;align-items:flex-start;gap:10px;">
+        <div class="approval-notice mb-4 p-3" style="background:var(--thp-surface, #f5f4f2);border:1px solid var(--thp-border-strong, #d7d2cb);border-radius:8px;font-size:0.83rem;color:var(--thp-primary-mid, #3d4952);display:flex;align-items:flex-start;gap:10px;">
           <span style="font-size:1.15rem;line-height:1;">🛡️</span>
           <div>
             <strong>Admin Approval Process:</strong> Submitted reviews are reviewed by our team before being displayed to other customers. However, you will immediately be able to see your review and rating here on this product page!
@@ -3470,8 +3367,8 @@
         </div>
 
         <!-- Column 2: Ordering from Us -->
-        <div class="hp-col hp-nav-col">
-          <div class="hp-nav-heading-wrap">
+        <div class="hp-col hp-nav-col" [class.open]="footerOpenSection()==='ordering'">
+          <div class="hp-nav-heading-wrap" role="button" tabindex="0" (click)="toggleFooterSection('ordering')" (keydown.enter)="toggleFooterSection('ordering')" [attr.aria-expanded]="footerOpenSection()==='ordering'">
             <h4 class="hp-nav-heading">Ordering from Us</h4>
             <span class="hp-heading-accent accent-blue"></span>
           </div>
@@ -3486,8 +3383,8 @@
         </div>
 
         <!-- Column 3: Can We Help? -->
-        <div class="hp-col hp-nav-col">
-          <div class="hp-nav-heading-wrap">
+        <div class="hp-col hp-nav-col" [class.open]="footerOpenSection()==='help'">
+          <div class="hp-nav-heading-wrap" role="button" tabindex="0" (click)="toggleFooterSection('help')" (keydown.enter)="toggleFooterSection('help')" [attr.aria-expanded]="footerOpenSection()==='help'">
             <h4 class="hp-nav-heading">Can We Help?</h4>
             <span class="hp-heading-accent accent-coral"></span>
           </div>
@@ -3501,8 +3398,8 @@
         </div>
 
         <!-- Column 4: Useful Links -->
-        <div class="hp-col hp-nav-col">
-          <div class="hp-nav-heading-wrap">
+        <div class="hp-col hp-nav-col" [class.open]="footerOpenSection()==='links'">
+          <div class="hp-nav-heading-wrap" role="button" tabindex="0" (click)="toggleFooterSection('links')" (keydown.enter)="toggleFooterSection('links')" [attr.aria-expanded]="footerOpenSection()==='links'">
             <h4 class="hp-nav-heading">Useful Links</h4>
             <span class="hp-heading-accent accent-navy"></span>
           </div>
@@ -3518,8 +3415,8 @@
         </div>
 
         <!-- Column 5: Popular Pages -->
-        <div class="hp-col hp-nav-col">
-          <div class="hp-nav-heading-wrap">
+        <div class="hp-col hp-nav-col" [class.open]="footerOpenSection()==='popular'">
+          <div class="hp-nav-heading-wrap" role="button" tabindex="0" (click)="toggleFooterSection('popular')" (keydown.enter)="toggleFooterSection('popular')" [attr.aria-expanded]="footerOpenSection()==='popular'">
             <h4 class="hp-nav-heading">Popular Pages</h4>
             <span class="hp-heading-accent accent-orange"></span>
           </div>
@@ -3874,9 +3771,6 @@
 <!-- ========================================================================= -->
 <!-- FLOATING HEATING SPECIALIST & WHATSAPP SUPPORT WIDGET                     -->
 <!-- ========================================================================= -->
-<button type="button" class="floating-help-btn" (click)="toggleComplaintModal()" aria-label="Open customer help form">
-  <span>?</span><strong>Need help?</strong>
-</button>
 @if(complaintModalOpen()) {
   <div class="modal-backdrop-support" (click)="closeComplaintModal()">
     <section class="complaint-modal-card" role="dialog" aria-modal="true" aria-labelledby="help-form-title" (click)="$event.stopPropagation()">
@@ -3896,15 +3790,90 @@
     </section>
   </div>
 }
-<aside class="floating-whatsapp-bar" aria-label="WhatsApp live support">
-  <a href="https://wa.me/447404095699?text=Hello%20THP%20Heating%2C%20I%20have%20an%20enquiry" 
-     target="_blank" 
-     rel="noopener noreferrer" 
-     class="whatsapp-pill-btn" 
-     title="Chat on WhatsApp">
-    <span class="whatsapp-icon-box">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="#21734B"><path d="M12.031 2C6.496 2 2 6.496 2 12.031c0 1.808.484 3.518 1.328 5.016L2.016 22l5.125-1.328A9.972 9.972 0 0 0 12.03 22c5.535 0 10.031-4.496 10.031-10.031S17.566 2 12.031 2zm0 18.281c-1.578 0-3.109-.437-4.437-1.219l-.328-.187-3.047.812.813-3.047-.203-.328a8.219 8.219 0 0 1-1.281-4.281c0-4.579 3.703-8.282 8.282-8.282 4.578 0 8.281 3.703 8.281 8.282s-3.703 8.25-8.08 8.25zm4.844-6.188c-.266-.14-1.578-.781-1.828-.875-.25-.094-.438-.14-.625.14-.188.281-.719.875-.875 1.062-.156.188-.328.203-.594.078-.266-.14-1.125-.406-2.14-1.312-.797-.703-1.328-1.578-1.484-1.844-.156-.265-.016-.406.125-.546.125-.125.265-.329.406-.485.14-.156.187-.265.281-.437.094-.188.047-.344-.031-.485-.078-.14-.625-1.5-.859-2.062-.234-.547-.469-.469-.64-.469-.172 0-.359-.016-.547-.016-.188 0-.5.063-.766.359-.265.297-1.015.985-1.015 2.407 0 1.421 1.047 2.796 1.187 2.984.141.188 2.063 3.14 5 4.406.703.313 1.25.5 1.672.641.703.219 1.344.188 1.844.109.562-.078 1.578-.64 1.812-1.265.235-.625.235-1.157.172-1.266-.078-.11-.265-.188-.531-.328z"/></svg>
-    </span>
-    <span class="whatsapp-pill-text">Chat on WhatsApp</span>
-  </a>
-</aside>
+<div class="support-fab" [class.open]="fabOpen()" [class.fab-hidden]="mobileNavOpen() || complaintModalOpen() || filtersSheetOpen()" [class.lifted]="showStickyBuy()">
+  @if(fabOpen()) {
+    <div class="support-fab-menu" role="menu">
+      <a role="menuitem" class="support-fab-item whatsapp" href="https://wa.me/447404095699?text=Hello%20THP%20Heating%2C%20I%20have%20an%20enquiry" target="_blank" rel="noopener noreferrer" (click)="fabOpen.set(false)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M12.03 2A10 10 0 0 0 3.33 17.05L2.02 22l5.12-1.33A10 10 0 1 0 12.03 2zm4.84 12.1c-.27-.14-1.58-.78-1.83-.88-.25-.09-.44-.14-.62.14-.19.28-.72.88-.88 1.06-.16.19-.33.2-.6.08-.26-.14-1.12-.41-2.14-1.31-.8-.7-1.33-1.58-1.48-1.84-.16-.27-.02-.41.12-.55.13-.12.27-.33.41-.48.14-.16.19-.27.28-.44.1-.19.05-.34-.03-.49-.08-.14-.62-1.5-.86-2.06-.23-.55-.47-.47-.64-.47h-.55c-.19 0-.5.06-.77.36-.26.3-1.01.98-1.01 2.4 0 1.43 1.04 2.8 1.19 2.99.14.19 2.06 3.14 5 4.4.7.32 1.25.5 1.67.65.7.22 1.34.19 1.84.11.56-.08 1.58-.64 1.81-1.27.24-.62.24-1.15.17-1.26-.08-.11-.26-.19-.53-.33z"/></svg>
+        <span>WhatsApp us</span>
+      </a>
+      <a role="menuitem" class="support-fab-item" href="tel:+447404095699" (click)="fabOpen.set(false)">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>
+        <span>Call +44 7404 095699</span>
+      </a>
+      <button type="button" role="menuitem" class="support-fab-item" (click)="fabOpen.set(false); toggleComplaintModal()">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
+        <span>Send an enquiry</span>
+      </button>
+    </div>
+  }
+  <button type="button" class="support-fab-btn" (click)="fabOpen.set(!fabOpen())" [attr.aria-expanded]="fabOpen()" [attr.aria-label]="fabOpen() ? 'Close help options' : 'Help and contact options'">
+    @if(fabOpen()) {
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+    } @else {
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.1A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>
+      <span class="support-fab-label">Help</span>
+    }
+  </button>
+</div>
+
+<!-- One product card used on the home page, category pages, search results and new arrivals -->
+<ng-template #productCard let-p>
+  <article class="clean-product-card heat-plumb-card" (click)="select(p)">
+    <!-- Badges & Wishlist -->
+    <div class="card-top-badges">
+      @if(cardDiscount(p)) {<span class="badge-price-drop">PRICE DROP</span>} @else {<span></span>}
+      <button 
+        type="button" 
+        class="card-wishlist-circle-btn" 
+        [class.saved]="isSaved(p)" 
+        (click)="$event.stopPropagation(); toggleWishlist(p)" 
+        title="Save to Wishlist">
+        {{isSaved(p) ? '♥' : '♡'}}
+      </button>
+    </div>
+
+    <div class="clean-card-img-wrap">
+      <img [src]="imageSrc(p.image, p.category, p.name)" (error)="imageFailed($event, p.category, p.name)" [alt]="p.name" loading="lazy" referrerpolicy="no-referrer">
+    </div>
+
+    <div class="clean-card-info">
+      <span class="clean-brand-kicker">{{p.brand || 'THP UK'}}</span>
+      <h3 class="clean-product-title">{{p.name}}</h3>
+      <div class="clean-product-spec">
+        <code>{{p.sku}}</code> · {{p.category || 'Heating'}}
+        @if(p.btu > 0) {
+          · <strong>{{p.btu}} BTU</strong>
+        }
+      </div>
+      <div class="clean-price-row">
+        <div class="price-stack">
+          @if(p.variants && p.variants.length > 1) {<span class="price-from-label">From</span>}
+          <strong class="clean-price-value">{{displayPrice(p) | currency:'GBP'}}</strong>
+          @if(cardDiscount(p)) {<span class="price-rrp-line">Was {{cardWasPrice(p) | currency:'GBP'}}</span>}
+        </div>
+        @if(cardDiscount(p)) {<span class="save-tag-badge">Save {{cardDiscount(p)}}%</span>}
+      </div>
+      <div class="card-delivery-perk">
+        <span class="perk-check">✓</span>
+        <span>{{isProductOutOfStock(p) ? 'Out of Stock' : 'In Stock - Next Day Delivery'}}</span>
+      </div>
+      @if(getCartQty(p) > 0) {
+        <div class="card-qty-stepper w-100" (click)="$event.stopPropagation()">
+          <button type="button" class="qty-btn minus" (click)="decrementCartQty(p, $event)" aria-label="Decrease quantity">−</button>
+          <span class="qty-val">{{getCartQty(p)}} in basket</span>
+          <button type="button" class="qty-btn plus" (click)="incrementCartQty(p, $event)" aria-label="Increase quantity">＋</button>
+        </div>
+      } @else {
+        <button type="button" class="btn-card-add-basket" [disabled]="isProductOutOfStock(p)" (click)="$event.stopPropagation(); p.variants && p.variants.length > 1 ? select(p) : add(p)">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <path d="M16 10a4 4 0 0 1-8 0"></path>
+          </svg>
+          <span>{{isProductOutOfStock(p) ? 'Out of Stock' : (p.variants && p.variants.length > 1 ? 'Choose Options' : 'Add to Basket')}}</span>
+        </button>
+      }
+    </div>
+  </article>
+</ng-template>

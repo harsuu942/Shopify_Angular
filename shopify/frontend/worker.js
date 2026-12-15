@@ -16,11 +16,16 @@ export default {
         }
       } catch (_) {}
 
-      // If not in static assets, proxy to Render Admin Backend (dynamic uploads) or Storefront Backend
+      // If not in static assets, proxy to Render Admin Backend (dynamic uploads) or Storefront Backend.
+      // Banner videos (.mp4/.webm) are streamed in parts, so pass the browser's Range header through.
+      const isVideo = /\.(mp4|webm)$/i.test(filename);
+      const mediaHeaders = { 'Accept': isVideo ? 'video/*' : 'image/*' };
+      const range = request.headers.get('Range');
+      if (isVideo && range) mediaHeaders['Range'] = range;
       try {
         const adminImgUrl = `https://hearth-admin-backend.onrender.com/api/product-images/${filename}`;
-        const resp = await fetch(adminImgUrl, { method: 'GET', headers: { 'Accept': 'image/*' } });
-        if (resp && resp.status === 200) {
+        const resp = await fetch(adminImgUrl, { method: 'GET', headers: mediaHeaders });
+        if (resp && (resp.status === 200 || resp.status === 206)) {
           const res = new Response(resp.body, resp);
           res.headers.set('Access-Control-Allow-Origin', '*');
           res.headers.set('Cache-Control', 'public, max-age=31536000');
@@ -30,8 +35,8 @@ export default {
 
       try {
         const shopImgUrl = `https://hearth-backend-0bbo.onrender.com/api/product-images/${filename}`;
-        const resp2 = await fetch(shopImgUrl, { method: 'GET', headers: { 'Accept': 'image/*' } });
-        if (resp2 && resp2.status === 200) {
+        const resp2 = await fetch(shopImgUrl, { method: 'GET', headers: mediaHeaders });
+        if (resp2 && (resp2.status === 200 || resp2.status === 206)) {
           const res2 = new Response(resp2.body, resp2);
           res2.headers.set('Access-Control-Allow-Origin', '*');
           res2.headers.set('Cache-Control', 'public, max-age=31536000');
@@ -45,6 +50,7 @@ export default {
       const isNavRequest = url.pathname === '/api/cms/navigation' || url.pathname === '/api/navigation';
       const isBannerRequest = url.pathname === '/api/cms/banners' || url.pathname === '/api/banners';
       const isCampaignRequest = url.pathname === '/api/cms/campaigns';
+      const isThemeRequest = url.pathname === '/api/cms/theme';
 
       let targetOrigin = 'https://hearth-backend-0bbo.onrender.com';
       let targetPath = url.pathname + url.search;
@@ -58,6 +64,9 @@ export default {
       } else if (isCampaignRequest) {
         targetOrigin = 'https://hearth-admin-backend.onrender.com';
         targetPath = '/api/internal/campaigns';
+      } else if (isThemeRequest) {
+        targetOrigin = 'https://hearth-admin-backend.onrender.com';
+        targetPath = '/api/internal/theme';
       }
 
       let body = undefined;
@@ -100,7 +109,7 @@ export default {
             });
           }
         }
-        if (isNavRequest || isBannerRequest || isCampaignRequest) {
+        if (isNavRequest || isBannerRequest || isCampaignRequest || isThemeRequest) {
           const fresh = new Response(resp.body, resp);
           fresh.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate');
           fresh.headers.set('Pragma', 'no-cache');
