@@ -47,9 +47,10 @@ class ProductImageController {
     var extension=switch(contentType){case "image/jpeg"->".jpg";case "image/png"->".png";case "image/gif"->".gif";default->".webp";};
     var filename=UUID.randomUUID()+extension;
     var target=uploadDir.resolve(filename);
-    file.transferTo(target);
+    var bytes=ImageOptimizer.optimize(header,extension);
+    Files.write(target,bytes);
     try {
-      sync.syncFile(filename, header);
+      sync.syncFile(filename, bytes);
     } catch (Exception ignored) {}
     return Map.of("url","/api/product-images/"+filename,"filename",filename);
   }
@@ -125,7 +126,8 @@ class ProductImageController {
       };
       var filename = UUID.randomUUID() + extension;
       var target = uploadDir.resolve(filename);
-      file.transferTo(target);
+      header = ImageOptimizer.optimize(header, extension);
+      Files.write(target, header);
       var url = "/api/product-images/" + filename;
       var originalName = java.util.Optional.ofNullable(file.getOriginalFilename()).orElse(filename);
 

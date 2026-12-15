@@ -504,7 +504,31 @@ export class App {
         sticky = !!btn && btn.getBoundingClientRect().bottom < 60;
       }
       if (sticky !== this.showStickyBuy()) this.showStickyBuy.set(sticky);
+      // After Angular has applied the classes, keep the page from jumping (see keepHeaderSpace).
+      requestAnimationFrame(() => this.keepHeaderSpace());
     });
+  }
+
+  /** The header shrinks while scrolling. Without this, everything below it would jump up by the
+   *  difference. A bottom margin of the same size keeps the page where it was. */
+  private headerFullHeight = 0;
+  private keepHeaderSpace() {
+    const header = document.querySelector('.main-site-header') as HTMLElement | null;
+    if (!header) return;
+    if (!this.headerCompact() && !this.navTucked()) {
+      header.style.marginBottom = '';
+      this.headerFullHeight = header.offsetHeight;
+      return;
+    }
+    if (!this.headerFullHeight) return;
+    const gap = Math.max(0, this.headerFullHeight - header.offsetHeight);
+    header.style.marginBottom = gap ? gap + 'px' : '';
+  }
+
+  @HostListener('window:resize')
+  onWindowResize() {
+    const header = document.querySelector('.main-site-header') as HTMLElement | null;
+    if (header && !this.headerCompact() && !this.navTucked()) this.headerFullHeight = header.offsetHeight;
   }
 
   toggleFooterSection(name: string) {
@@ -796,7 +820,27 @@ export class App {
   // Faceted Filter Signals
   private _querySignal = signal<string>('');
   get query(): string { return this._querySignal(); }
-  set query(v: string) { this._querySignal.set(v || ''); }
+  set query(v: string) {
+    const next = v || '';
+    if (next !== this._querySignal()) this.searchLimit.set(24);
+    this._querySignal.set(next);
+    this.searchDraft = next;
+  }
+  /** What is typed in the search box. Results update 300ms after typing stops, not on every key. */
+  searchDraft = '';
+  private searchTimer: any = null;
+  /** Search results render in pages of 24 ("Show more") instead of every match at once. */
+  searchLimit = signal(24);
+
+  onSearchDraft(value: string) {
+    this.searchDraft = value;
+    clearTimeout(this.searchTimer);
+    if (!value.trim()) {
+      if (this.query) this.query = '';
+      return;
+    }
+    this.searchTimer = setTimeout(() => { this.query = value; }, 300);
+  }
 
   private _categorySignal = signal<string>('');
   get category(): string { return this._categorySignal(); }
@@ -2667,14 +2711,18 @@ export class App {
 
     this.resetDefaultSeo();
     this.load();
-    this.http.get<Product[]>('/api/products').subscribe({
-      next: prods => {
-        if (prods && prods.length) {
-          this.allCatalogProducts.set(prods);
-        }
-      },
-      error: () => {}
-    });
+    // load() above already returns the whole catalogue on a plain visit; only fetch it separately
+    // when the page opened on a category or search.
+    if (initParams.get('category')) {
+      this.http.get<Product[]>('/api/products').subscribe({
+        next: prods => {
+          if (prods && prods.length) {
+            this.allCatalogProducts.set(prods);
+          }
+        },
+        error: () => {}
+      });
+    }
     this.loadReviews();
     this.loadBlogs();
     this.loadNavigation();
@@ -2843,11 +2891,28 @@ export class App {
     return this.isVideoUrl(cur?.imageUrl) ? this.imageSrc(cur.imageUrl) : '';
   });
 
+  /** Last banners, campaign cards and announcement, so a repeat visit paints the real content straight away
+   *  instead of the built-in placeholders (which then jump to a different size). */
+  private readCmsCache(key: string): any {
+    try { return JSON.parse(localStorage.getItem('thp-cms-' + key) || 'null'); } catch { return null; }
+  }
+  private writeCmsCache(key: string, value: any) {
+    try { localStorage.setItem('thp-cms-' + key, JSON.stringify(value)); } catch { /* storage unavailable */ }
+  }
+
   loadCmsBanner() {
     const refreshKey=Date.now();
+    const cachedBanners = this.readCmsCache('banners');
+    if (Array.isArray(cachedBanners) && cachedBanners.length) this.heroBanners.set(cachedBanners);
+    const cachedCampaigns = this.readCmsCache('campaigns');
+    if (Array.isArray(cachedCampaigns) && cachedCampaigns.length) this.campaignBanners.set(cachedCampaigns);
+    const cachedAnnouncement = this.readCmsCache('announcement');
+    if (cachedAnnouncement) this.announcementBanner.set(cachedAnnouncement);
     this.http.get<any[]>(`/api/cms/banners?_t=${refreshKey}`).subscribe({
       next: (banners) => {
         if (banners && banners.length) {
+          this.writeCmsCache('banners', banners);
+          if (JSON.stringify(banners) === JSON.stringify(this.heroBanners())) return;
           this.heroBanners.set(banners);
           if (this.currentBannerIndex() >= banners.length) {
             this.currentBannerIndex.set(0);
@@ -2859,6 +2924,7 @@ export class App {
     this.http.get<any[]>(`/api/cms/campaigns?_t=${refreshKey}`).subscribe({
       next: (campaigns) => {
         if (campaigns && campaigns.length) {
+          this.writeCmsCache('campaigns', campaigns);
           this.campaignBanners.set(campaigns);
         }
       },
@@ -2867,6 +2933,7 @@ export class App {
     this.http.get<any>('/api/cms/announcement').subscribe({
       next: (ann) => {
         if (ann && ann.text) {
+          this.writeCmsCache('announcement', ann.text);
           this.announcementBanner.set(ann.text);
         }
       },
@@ -3210,11 +3277,14 @@ export class App {
     }
     this.loading.set(true);
     this.productLimit.set(24);
+    const wholeCatalogue = !this.query && !this.category;
     this.http.get<Product[]>('/api/products', {
       params: { q: this.query, category: this.category }
     }).subscribe({
       next: v => {
         this.products.set(v || []);
+        // An unfiltered load is the whole catalogue: reuse it rather than downloading it a second time.
+        if (wholeCatalogue && v && v.length) this.allCatalogProducts.set(v);
         this.loading.set(false);
         const params = new URLSearchParams(window.location.search);
         const reqView = params.get('view');
@@ -3231,6 +3301,8 @@ export class App {
   }
 
   submitSearch() {
+    clearTimeout(this.searchTimer);
+    if (this.searchDraft !== this.query) this.query = this.searchDraft;
     if (this.rateLimitActive()) {
       this.showToast(`Rate limit active. Please wait ${this.rateLimitSeconds()}s before searching.`);
       return;

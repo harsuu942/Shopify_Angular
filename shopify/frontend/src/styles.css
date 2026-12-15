@@ -13217,3 +13217,10 @@ body .clean-price-row .price-stack .price-from-label { flex: 0 0 100%; }
 }
 body .clean-product-card .clean-product-title, body .heat-plumb-card .clean-product-title { display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important; height: auto !important; min-height: 0 !important; max-height: 2.7em !important; line-height: 1.35 !important; }
 @media (max-width: 991.98px) { body .search-container, body .search-box { max-width: none !important; width: 100% !important; } }
+/* Hero keeps one height while slides rotate, so the page below doesn't move */
+@media (max-width: 767.98px) {
+  body .home-page-main .hero-banner .hero-banner-inner, body .hero-banner .hero-banner-inner { min-height: 480px !important; display: flex !important; flex-direction: column; justify-content: center; }
+}
+@media (min-width: 768px) {
+  body .hero-banner .hero-content { min-height: 300px; display: flex; flex-direction: column; justify-content: center; }
+}

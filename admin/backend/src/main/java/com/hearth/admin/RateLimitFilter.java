@@ -20,7 +20,9 @@ class RateLimitFilter extends OncePerRequestFilter {
   RateLimitFilter(@Value("${app.rate-limit.requests-per-minute:300}") int apiLimit,@Value("${app.rate-limit.auth-per-minute:10}") int authLimit){this.apiLimit=apiLimit;this.authLimit=authLimit;}
 
   @Override protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws IOException,jakarta.servlet.ServletException {
-    if(!req.getRequestURI().startsWith("/api/")){chain.doFilter(req,res);return;}
+    // Product and banner images are static files: a single category page asks for dozens of them,
+    // so they must not use up the visitor's API allowance.
+    if(!req.getRequestURI().startsWith("/api/")||(req.getMethod().equals("GET")&&req.getRequestURI().startsWith("/api/product-images/"))){chain.doFilter(req,res);return;}
     var now=Instant.now().getEpochSecond();var auth=req.getRequestURI().startsWith("/api/auth/");var limit=auth?authLimit:apiLimit;
     var key=req.getRemoteAddr()+":"+(auth?"auth":"api");
     var window=windows.compute(key,(k,current)->current==null||now-current.startedAt()>=60?new Window(now,new AtomicInteger(1)):(current.count().incrementAndGet()>0?current:null));

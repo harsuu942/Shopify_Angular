@@ -71,8 +71,8 @@
           <circle cx="11" cy="11" r="7.5"></circle>
           <line x1="21" y1="21" x2="16.5" y2="16.5"></line>
         </svg>
-        <input [(ngModel)]="query" (keyup.enter)="submitSearch()" placeholder="Search radiators, towel rails, valves or SKU…">
-        @if(query) {
+        <input [ngModel]="searchDraft" (ngModelChange)="onSearchDraft($event)" (keyup.enter)="submitSearch()" placeholder="Search radiators, towel rails, valves or SKU…" aria-label="Search products">
+        @if(searchDraft) {
           <button type="button" class="clear-search-btn" (click)="clearSearch()" aria-label="Clear search">✕</button>
         }
         <button type="button" class="submit-search-btn" (click)="submitSearch()">Search</button>
@@ -192,7 +192,7 @@
                 <div class="mega-top-action-bar">
                   <div class="mega-cat-info">
                     @if(menu.imageUrl) {
-                      <img [src]="imageSrc(menu.imageUrl, menu.category, menu.title)" class="mega-cat-thumb" [alt]="menu.title" (error)="imageFailed($event, menu.category, menu.title)">
+                      <img loading="lazy" decoding="async" [src]="imageSrc(menu.imageUrl, menu.category, menu.title)" class="mega-cat-thumb" [alt]="menu.title" (error)="imageFailed($event, menu.category, menu.title)">
                     } @else {
                       <span class="mega-cat-icon">{{menu.icon}}</span>
                     }
@@ -279,7 +279,7 @@
 
     <!-- Search in Mobile Drawer -->
     <div class="drawer-search">
-      <input [(ngModel)]="query" (keyup.enter)="submitSearch()" placeholder="Search radiators, towel rails, SKU…">
+      <input [ngModel]="searchDraft" (ngModelChange)="onSearchDraft($event)" (keyup.enter)="submitSearch()" placeholder="Search radiators, towel rails, SKU…" aria-label="Search products">
       <button (click)="submitSearch()" aria-label="Search">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <circle cx="11" cy="11" r="7.5"></circle>
@@ -389,10 +389,15 @@
         </div>
       } @else {
         <div class="clean-product-grid">
-          @for(p of sorted(); track p.id) {
+          @for(p of sorted().slice(0, searchLimit()); track p.id) {
             <ng-container *ngTemplateOutlet="productCard; context: {$implicit: p}"></ng-container>
           }
         </div>
+        @if(sorted().length > searchLimit()) {
+          <div class="text-center mt-4">
+            <button type="button" class="btn btn-outline-secondary px-4" (click)="searchLimit.set(searchLimit() + 24)">Show more ({{sorted().length - searchLimit()}} more)</button>
+          </div>
+        }
       }
     </div>
   </main>
@@ -603,7 +608,7 @@
                 @for(sub of activeMenuFilterOptions().subcategories; track sub.query || sub.label) {
                   <button type="button" class="sidebar-filter-link" [class.active]="selectedSubcategory() === sub.query" (click)="selectedSubcategory.set(selectedSubcategory() === sub.query ? '' : sub.query)" style="display:flex;align-items:center;gap:10px;text-align:left;width:100%">
                     @if(sub.imageUrl) {
-                      <img [src]="sub.imageUrl" [alt]="sub.label" style="width:26px;height:26px;object-fit:cover;border-radius:4px;border:1px solid var(--thp-border-strong, #d7d2cb);flex-shrink:0">
+                      <img loading="lazy" decoding="async" [src]="sub.imageUrl" [alt]="sub.label" style="width:26px;height:26px;object-fit:cover;border-radius:4px;border:1px solid var(--thp-border-strong, #d7d2cb);flex-shrink:0">
                     } @else {
                       <span style="font-size:1.1rem;line-height:1;width:26px;text-align:center;flex-shrink:0">📁</span>
                     }
@@ -1130,7 +1135,7 @@
                       [class.active]="activeImage()===img" 
                       (click)="activeImage.set(img)" 
                       [attr.aria-label]="'View image angle ' + ($index + 1)">
-                <img [src]="imageSrc(img)" (error)="imageFailed($event)" [alt]="p.name + ' angle ' + ($index + 1)">
+                <img loading="lazy" decoding="async" [src]="imageSrc(img)" (error)="imageFailed($event)" [alt]="p.name + ' angle ' + ($index + 1)">
               </button>
             }
           </div>
@@ -1338,7 +1343,7 @@
                 Recommended by Heating Engineers
               </div>
               <div class="valve-bundle-content">
-                <img src="/api/product-images/9a1b3935-298b-444b-8fb6-f1396be8f85c.png" alt="Matching TRV Valve Set" class="valve-thumb">
+                <img loading="lazy" decoding="async" src="/api/product-images/9a1b3935-298b-444b-8fb6-f1396be8f85c.png" alt="Matching TRV Valve Set" class="valve-thumb">
                 <div class="valve-info">
                   <h5>Pair with Matching Chrome Angled TRV Valves</h5>
                   <p>Thermostatic radiator valves are required to control temperature & save energy.</p>
@@ -1562,7 +1567,7 @@
 
               @if(productTechnicalData(p)?.enabled && productTechnicalData(p)?.schematic?.imageUrl) {
                 <figure class="dynamic-schematic-card">
-                  <img [src]="productTechnicalData(p)?.schematic?.imageUrl"
+                  <img loading="lazy" decoding="async" [src]="productTechnicalData(p)?.schematic?.imageUrl"
                        [alt]="productTechnicalData(p)?.schematic?.alt || (p.name + ' technical drawing')"
                        [style.width.px]="productTechnicalData(p)?.schematic?.displayWidth || 900"
                        [style.height.px]="productTechnicalData(p)?.schematic?.displayHeight || 600">
@@ -1727,7 +1732,7 @@
                 @for(valve of compatibleValves(); track valve.id) {
                   <div class="valve-product-card">
                     <div class="valve-thumb-wrap">
-                      <img [src]="imageSrc(valve.image)" (error)="imageFailed($event)" [alt]="valve.name">
+                      <img loading="lazy" decoding="async" [src]="imageSrc(valve.image)" (error)="imageFailed($event)" [alt]="valve.name">
                     </div>
                     <div class="valve-details">
                       <span class="valve-cat-pill">{{valve.category}}</span>
@@ -3053,7 +3058,7 @@
                     @if(rel.slug !== post.slug) {
                       <div class="blog-sidebar-item d-flex gap-3 mb-3 cursor-pointer" (click)="readBlog(rel)" style="cursor:pointer;">
                         @if(rel.coverImage) {
-                          <img [src]="rel.coverImage" [alt]="rel.title" style="width: 72px; height: 56px; object-fit: cover; border-radius: 6px; flex-shrink: 0;">
+                          <img loading="lazy" decoding="async" [src]="rel.coverImage" [alt]="rel.title" style="width: 72px; height: 56px; object-fit: cover; border-radius: 6px; flex-shrink: 0;">
                         }
                         <div>
                           <small class="fw-bold d-block" style="font-size: 0.72rem; color: var(--thp-accent, #e87722);">{{rel.category}}</small>
@@ -3133,7 +3138,7 @@
               <div class="col-md-6 col-lg-4 d-flex">
                 <div class="blog-card bg-white rounded-3 overflow-hidden border shadow-sm d-flex flex-column w-100">
                   <div class="blog-card-img-wrap cursor-pointer position-relative" (click)="readBlog(post)" style="cursor:pointer;">
-                    <img [src]="post.coverImage" [alt]="post.title" class="blog-card-img w-100" style="height: 220px; object-fit: cover;">
+                    <img loading="lazy" decoding="async" [src]="post.coverImage" [alt]="post.title" class="blog-card-img w-100" style="height: 220px; object-fit: cover;">
                     <span class="blog-card-category-overlay">{{post.category}}</span>
                   </div>
                   <div class="blog-card-body p-3 p-md-4 d-flex flex-column flex-grow-1">
@@ -3235,7 +3240,7 @@
                       class="filmstrip-thumb"
                       [class.active]="zoomImage() === img"
                       (click)="selectLightboxImage(img)">
-                <img [src]="imageSrc(img)" (error)="imageFailed($event)" [alt]="sel.name">
+                <img loading="lazy" decoding="async" [src]="imageSrc(img)" (error)="imageFailed($event)" [alt]="sel.name">
               </button>
             }
           </div>
@@ -3347,7 +3352,7 @@
         <!-- Column 1: Brand Logo & Direct Contacts -->
         <div class="hp-col hp-brand-col">
           <div class="hp-logo-wrap mb-3" (click)="goHome()" style="cursor: pointer;" title="Back to Home">
-            <img src="/thp-logo-white.svg" alt="THP - The Heating and Plumbing" class="hp-footer-logo">
+            <img loading="lazy" decoding="async" src="/thp-logo-white.svg" alt="THP - The Heating and Plumbing" class="hp-footer-logo">
           </div>
           <p class="hp-brand-tagline">Architectural Heating & Luxury Bathroom Supplies</p>
           <div class="hp-contact-list">

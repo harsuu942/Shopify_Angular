@@ -84,6 +84,10 @@ export default {
         headers.set('host', targetUrl.host);
         headers.set('x-forwarded-host', url.host);
         headers.set('x-forwarded-proto', url.protocol.replace(':', ''));
+        // Pass the visitor's own IP on, so the backend's per-visitor rate limit doesn't treat
+        // every visitor as one client (the Worker's address).
+        const clientIp = request.headers.get('cf-connecting-ip');
+        if (clientIp) headers.set('x-forwarded-for', clientIp);
 
         return fetch(targetUrl.toString(), {
           method: request.method,

@@ -26,7 +26,7 @@
             "production": {
               "optimization": {
                 "scripts": true,
-                "styles": true,
+                "styles": {"minify": true, "inlineCritical": false},
                 "fonts": false
               },
               "budgets": [{"type": "initial", "maximumWarning": "2MB", "maximumError": "3MB"}],
