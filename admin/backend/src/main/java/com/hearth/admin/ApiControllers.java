@@ -37,7 +37,7 @@ class AuthController {
   private final Map<String,List<Instant>> attempts=new ConcurrentHashMap<>();
   AuthController(AdminUserRepository users,PasswordEncoder encoder,JwtService jwt,AuditService audit,AdminAccess access){this.users=users;this.encoder=encoder;this.jwt=jwt;this.audit=audit;this.access=access;}
   @PostMapping("/login") LoginResponse login(@Valid @RequestBody LoginRequest r,HttpServletRequest request){
-    var key=request.getRemoteAddr()+":"+r.email().toLowerCase(); var cutoff=Instant.now().minusSeconds(900);
+    var key=RateLimitFilter.clientIp(request)+":"+r.email().toLowerCase(); var cutoff=Instant.now().minusSeconds(900);
     var recent=attempts.computeIfAbsent(key,k->new ArrayList<>()); synchronized(recent){recent.removeIf(t->t.isBefore(cutoff)); if(recent.size()>=5) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Too many attempts. Try again later."); recent.add(Instant.now());}
     var u=users.findByEmailIgnoreCase(r.email()).filter(x->x.active&&encoder.matches(r.password(),x.passwordHash)).orElseThrow(()->new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Invalid email or password"));
     attempts.remove(key);audit.log(u.email,"LOGIN","ADMIN_USER",u.email,"Successful administrator login",request);return new LoginResponse(jwt.create(u),u.name,u.email,u.role,access.isSuperAdmin(u),access.modules(u));
@@ -1683,8 +1683,8 @@ class AuditController { private final AuditLogRepository repo; AuditController(A
 @org.springframework.stereotype.Service
 class AuditService {
   private final AuditLogRepository repo; AuditService(AuditLogRepository r){repo=r;}
-  void log(Authentication a,String action,String type,Object id,String detail,HttpServletRequest request){var x=new AuditLog();x.actor=a==null?"system":a.getName();x.action=action;x.entityType=type;x.entityId=String.valueOf(id);x.detail=detail;x.ipAddress=request.getRemoteAddr();repo.save(x);}
-  void log(String actor,String action,String type,Object id,String detail,HttpServletRequest request){var x=new AuditLog();x.actor=actor;x.action=action;x.entityType=type;x.entityId=String.valueOf(id);x.detail=detail;x.ipAddress=request.getRemoteAddr();repo.save(x);}
+  void log(Authentication a,String action,String type,Object id,String detail,HttpServletRequest request){var x=new AuditLog();x.actor=a==null?"system":a.getName();x.action=action;x.entityType=type;x.entityId=String.valueOf(id);x.detail=detail;x.ipAddress=RateLimitFilter.clientIp(request);repo.save(x);}
+  void log(String actor,String action,String type,Object id,String detail,HttpServletRequest request){var x=new AuditLog();x.actor=actor;x.action=action;x.entityType=type;x.entityId=String.valueOf(id);x.detail=detail;x.ipAddress=RateLimitFilter.clientIp(request);repo.save(x);}
 }
 
 @RestControllerAdvice
@@ -1701,9 +1701,33 @@ class ApiExceptionHandler {
         .body(Map.of("timestamp",Instant.now(),"status",r.getStatusCode().value(),"message",Optional.ofNullable(r.getReason()).orElse("Request failed")));
   }
 
+  private static final org.slf4j.Logger LOG=org.slf4j.LoggerFactory.getLogger(ApiExceptionHandler.class);
+
+  /** Form validation: field messages are written by us, safe to show. */
+  @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class) @ResponseStatus(HttpStatus.BAD_REQUEST)
+  Map<String,Object> handleValidation(org.springframework.web.bind.MethodArgumentNotValidException e){
+    var first=e.getBindingResult().getFieldErrors().stream().findFirst().map(f->f.getDefaultMessage()).orElse("Please check the form and try again.");
+    return Map.of("timestamp",Instant.now(),"status",400,"message",first);
+  }
+
+  /** Thrown by our own code with a message written for the admin user. */
+  @ExceptionHandler({IllegalArgumentException.class,IllegalStateException.class}) @ResponseStatus(HttpStatus.BAD_REQUEST)
+  Map<String,Object> handleBusiness(RuntimeException e){
+    return Map.of("timestamp",Instant.now(),"status",400,"message",Optional.ofNullable(e.getMessage()).orElse("Request failed"));
+  }
+
+  /** Duplicate SKU / EAN etc.: say what kind of problem it is, never the SQL. */
+  @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class) @ResponseStatus(HttpStatus.CONFLICT)
+  Map<String,Object> handleConflict(org.springframework.dao.DataIntegrityViolationException e){
+    String ref=UUID.randomUUID().toString().substring(0,8);
+    LOG.warn("Data conflict [{}]: {}",ref,e.getMostSpecificCause().getMessage());
+    return Map.of("timestamp",Instant.now(),"status",409,"message","This conflicts with an existing record (for example a duplicate SKU, EAN or email). Reference "+ref,"reference",ref);
+  }
+
+  /** Anything else: full detail goes to the server log only, the browser gets a reference number. */
   @ExceptionHandler(Exception.class) @ResponseStatus(HttpStatus.BAD_REQUEST) Map<String,Object> handle(Exception e){
-    Throwable root=e;while(root.getCause()!=null&&root.getCause()!=root)root=root.getCause();
-    String message=Optional.ofNullable(root.getMessage()).orElseGet(()->Optional.ofNullable(e.getMessage()).orElse("Request failed"));
-    return Map.of("timestamp",Instant.now(),"message",message);
+    String ref=UUID.randomUUID().toString().substring(0,8);
+    LOG.error("Request failed [{}]",ref,e);
+    return Map.of("timestamp",Instant.now(),"status",400,"message","The request could not be completed. Reference "+ref,"reference",ref);
   }
 }

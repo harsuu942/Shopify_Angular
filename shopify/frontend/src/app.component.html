@@ -3606,11 +3606,15 @@
           <div class="input-group">
             <span class="input-group-text bg-light text-muted">#</span>
             <input type="text" class="form-control" [(ngModel)]="trackLookupQuery" (keyup.enter)="submitTrackLookup()" placeholder="e.g. ORD-2026-00104 or DPD-GB-...">
-            <button class="btn btn-primary px-3" type="button" [disabled]="trackLookupLoading()" (click)="submitTrackLookup()">
-              {{ trackLookupLoading() ? 'Locating…' : 'Track Parcel →' }}
-            </button>
           </div>
         </div>
+        <div class="mb-3">
+          <label class="form-label small fw-bold text-dark">Email or delivery postcode used for the order</label>
+          <input type="text" class="form-control" [(ngModel)]="trackLookupVerify" (keyup.enter)="submitTrackLookup()" placeholder="e.g. name@example.com or SW1A 1AA" autocomplete="email">
+        </div>
+        <button class="btn btn-primary w-100 mb-3" type="button" [disabled]="trackLookupLoading()" (click)="submitTrackLookup()">
+          {{ trackLookupLoading() ? 'Locating…' : 'Track Parcel →' }}
+        </button>
 
         @if(trackLookupError()) {
           <div class="alert alert-danger py-2 small mb-3">
@@ -3620,7 +3624,7 @@
 
         <div class="p-3 bg-light rounded border text-muted small">
           <strong class="d-block text-dark mb-1">Where do I find my order reference?</strong>
-          <span>Your order number is shown in your purchase confirmation email and on your VAT invoice receipt. If you placed the order with an account, you can also view all orders in <a href="javascript:void(0)" (click)="closeTrackLookup(); openAccount()" class="fw-semibold text-primary">My Account</a>.</span>
+          <span>Your order number is shown in your purchase confirmation email and on your VAT invoice receipt. If you placed the order with an account, you can also view all orders in <a href="#" (click)="$event.preventDefault(); closeTrackLookup(); openAccount()" class="fw-semibold text-primary">My Account</a>.</span>
         </div>
       </div>
 

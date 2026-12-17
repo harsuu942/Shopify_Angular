@@ -21,7 +21,7 @@ public class BlogAdminController {
 
     public BlogAdminController(BlogPostRepository blogRepo,
                                @Value("${app.shopify-api-url:http://localhost:8080}") String shopifyApiUrl,
-                               @Value("${app.catalogue-sync-secret:local-catalogue-sync-secret}") String syncSecret) {
+                               @Value("${app.catalogue-sync-secret}") String syncSecret) {
         this.blogRepo = blogRepo;
         this.shopifyApiUrl = shopifyApiUrl;
         this.syncSecret = syncSecret;

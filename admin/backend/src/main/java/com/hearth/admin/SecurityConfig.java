@@ -66,10 +66,12 @@ class JwtFilter extends OncePerRequestFilter {
   private final JwtService jwt;
   private final AdminUserRepository users;
   private final AdminAccess access;
-  JwtFilter(JwtService jwt, AdminUserRepository users, AdminAccess access) {
+  private final AutomationTokenService automation;
+  JwtFilter(JwtService jwt, AdminUserRepository users, AdminAccess access, AutomationTokenService automation) {
     this.jwt = jwt;
     this.users = users;
     this.access = access;
+    this.automation = automation;
   }
   protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain) throws java.io.IOException,jakarta.servlet.ServletException {
     var h=req.getHeader(HttpHeaders.AUTHORIZATION);
@@ -78,6 +80,11 @@ class JwtFilter extends OncePerRequestFilter {
       if (h.startsWith("Bearer ") || h.startsWith("bearer ")) rawToken = h.substring(7).trim();
       else if (h.startsWith("Basic ") || h.startsWith("basic ")) rawToken = h.substring(6).trim();
       else if (h.contains(".")) rawToken = h.trim();
+      if (rawToken != null && rawToken.startsWith(AutomationTokenService.PREFIX)) {
+        // Automation key (daily product-list run): products module only.
+        automation.authenticate(rawToken).ifPresent(auth -> org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(auth));
+        rawToken = null;
+      }
       if (rawToken != null && !rawToken.isBlank()) {
         String email = null;
         try {

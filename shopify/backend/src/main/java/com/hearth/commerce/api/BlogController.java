@@ -22,7 +22,7 @@ public class BlogController {
     private final String syncSecret;
 
     public BlogController(BlogPostRepository blogRepo,
-                          @Value("${app.catalogue-sync-secret:local-catalogue-sync-secret}") String syncSecret) {
+                          @Value("${app.catalogue-sync-secret}") String syncSecret) {
         this.blogRepo = blogRepo;
         this.syncSecret = syncSecret;
     }

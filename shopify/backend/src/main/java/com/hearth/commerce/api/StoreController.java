@@ -525,31 +525,33 @@ public class StoreController {
       ));
     }
 
-    if (stripeSecretKey != null && !stripeSecretKey.isBlank() && !stripeSecretKey.contains("Mock") && !paymentIntentId.startsWith("pi_3")) {
-      try {
-        RestClient stripeClient = RestClient.builder().baseUrl("https://api.stripe.com").build();
-        Map<String, Object> resp = stripeClient.post()
-          .uri("/v1/payment_intents/" + paymentIntentId + "/confirm")
-          .header("Authorization", "Bearer " + stripeSecretKey)
-          .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-          .retrieve()
-          .body(new ParameterizedTypeReference<Map<String, Object>>() {});
-        if (resp != null) {
-          return ResponseEntity.ok(Map.of(
-            "status", resp.getOrDefault("status", "succeeded"),
-            "paymentIntentId", paymentIntentId
-          ));
-        }
-      } catch (org.springframework.web.client.RestClientResponseException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(parseStripeError(ex.getResponseBodyAsString()));
-      } catch (Exception ignored) {}
+    // Read-only status check. This endpoint never confirms a payment itself and never
+    // reports success that Stripe has not confirmed; the order step re-checks the payment anyway.
+    if (!paymentIntentId.matches("pi_[A-Za-z0-9]{8,64}")) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment intent ID is not valid");
     }
-
-    return ResponseEntity.ok(Map.of(
-      "status", "succeeded",
-      "paymentIntentId", paymentIntentId,
-      "message", "Payment successfully authorised."
-    ));
+    if (stripeSecretKey == null || stripeSecretKey.isBlank() || stripeSecretKey.contains("Mock")) {
+      throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Card payments are not configured");
+    }
+    try {
+      RestClient stripeClient = RestClient.builder().baseUrl("https://api.stripe.com").build();
+      Map<String, Object> resp = stripeClient.get()
+        .uri("/v1/payment_intents/" + paymentIntentId)
+        .header("Authorization", "Bearer " + stripeSecretKey)
+        .retrieve()
+        .body(new ParameterizedTypeReference<Map<String, Object>>() {});
+      String status = resp == null ? "" : String.valueOf(resp.getOrDefault("status", ""));
+      if (Set.of("requires_capture", "succeeded", "processing").contains(status)) {
+        return ResponseEntity.ok(Map.of("status", status, "paymentIntentId", paymentIntentId));
+      }
+      return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(Map.of(
+        "status", status,
+        "message", "The card has not been authorised yet. Please try again or use another card."));
+    } catch (org.springframework.web.client.RestClientResponseException ex) {
+      return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(parseStripeError(ex.getResponseBodyAsString()));
+    } catch (Exception ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not reach the card processor. Please try again.");
+    }
   }
 
   @PostMapping("/webhooks/stripe")
@@ -755,13 +757,15 @@ public class StoreController {
   ) {}
 
   @GetMapping("/orders/track/{orderNumber}")
-  public ResponseEntity<OrderTrackingResponse> trackOrder(@PathVariable("orderNumber") String orderNumber){
+  public ResponseEntity<OrderTrackingResponse> trackOrder(@PathVariable("orderNumber") String orderNumber,
+      @RequestParam(value = "verify", required = false) String verify, Authentication auth){
     String query = orderNumber != null ? orderNumber.trim() : "";
     if (query.startsWith("#")) query = query.substring(1).trim();
     var found = orders.findByOrderNumber(query);
     if(found.isEmpty()) found = orders.findByTrackingNumber(query);
     if(found.isEmpty()) found = orders.findById(query);
-    if(found.isEmpty()) return ResponseEntity.notFound().build();
+    // Same answer for "no such order" and "wrong email / postcode", so order numbers cannot be probed.
+    if(found.isEmpty() || !mayTrack(found.get(), verify, auth)) return ResponseEntity.notFound().build();
 
     CustomerOrder o = found.get();
     String maskedName = maskCustomerName(o.getCustomerName());
@@ -782,6 +786,20 @@ public class StoreController {
         maskedName,
         maskedAddr
     ));
+  }
+
+  /** Tracking needs the order's own email or delivery postcode, unless the signed-in customer owns the order. */
+  private boolean mayTrack(CustomerOrder o, String verify, Authentication auth) {
+    String owner = Optional.ofNullable(o.getCustomerEmail()).orElse("").trim();
+    if (auth != null && auth.isAuthenticated() && !owner.isBlank() && owner.equalsIgnoreCase(auth.getName())) return true;
+    String v = Optional.ofNullable(verify).orElse("").trim();
+    if (v.isBlank()) return false;
+    if (v.contains("@")) return !owner.isBlank() && owner.equalsIgnoreCase(v);
+    String wanted = v.replaceAll("\\s+", "").toUpperCase(Locale.ROOT);
+    if (wanted.length() < 5) return false;
+    var m = java.util.regex.Pattern.compile("(?i)((?:[A-Z]{1,2}[0-9][A-Z0-9]?|GIR)\\s*[0-9][A-Z]{2})\\s*$")
+        .matcher(Optional.ofNullable(o.getShippingAddress()).orElse(""));
+    return m.find() && m.group(1).replaceAll("\\s+", "").toUpperCase(Locale.ROOT).equals(wanted);
   }
 
   private String maskCustomerName(String name) {
@@ -1259,17 +1277,22 @@ public class StoreController {
   }
 
   @GetMapping("/inquiries/track/{ticketNumber}")
-  public ResponseEntity<Map<String, Object>> trackInquiry(@PathVariable("ticketNumber") String ticketNumber) {
+  public ResponseEntity<Map<String, Object>> trackInquiry(@PathVariable("ticketNumber") String ticketNumber,
+      @RequestParam(value = "email", required = false) String verifyEmail, Authentication auth) {
     String q = ticketNumber != null ? ticketNumber.trim() : "";
     if (q.startsWith("#")) q = q.substring(1).trim();
+    // Ticket number only: the plain database number (1, 2, 3...) is no longer accepted.
     var found = inquiries.findByTicketNumber(q);
-    if (found.isEmpty() && q.matches("\\d+")) {
-      found = inquiries.findById(Long.parseLong(q));
-    }
     if (found.isEmpty()) {
       return ResponseEntity.notFound().build();
     }
     var inq = found.get();
+    String ownerEmail = Optional.ofNullable(inq.getEmail()).orElse("").trim();
+    boolean owner = !ownerEmail.isBlank() && ((auth != null && auth.isAuthenticated() && ownerEmail.equalsIgnoreCase(auth.getName()))
+        || (verifyEmail != null && ownerEmail.equalsIgnoreCase(verifyEmail.trim())));
+    if (!owner) {
+      return ResponseEntity.notFound().build();
+    }
     Map<String, Object> resp = new HashMap<>();
     resp.put("id", inq.getId());
     resp.put("ticketNumber", inq.getTicketNumber());
@@ -1304,6 +1327,15 @@ public class StoreController {
     resp.put("orderVerified", orderVerified);
 
     return ResponseEntity.ok(resp);
+  }
+
+  private static final java.security.SecureRandom TICKET_RANDOM = new java.security.SecureRandom();
+  /** e.g. TKT-2026-7KQ4M9XZ: 8 random characters (no 0/O/1/I), so tickets cannot be guessed or collide. */
+  static String newTicketNumber() {
+    String alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    StringBuilder sb = new StringBuilder("TKT-" + java.time.Year.now().getValue() + "-");
+    for (int i = 0; i < 8; i++) sb.append(alphabet.charAt(TICKET_RANDOM.nextInt(alphabet.length())));
+    return sb.toString();
   }
 
   @PostMapping(value={"/inquiries/upload", "/inquiries/upload-attachment"}, consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -1378,7 +1410,7 @@ public class StoreController {
     String message = Optional.ofNullable(body.get("message")).orElse("");
     if(message.isBlank()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Message is required");
 
-    String ticketNumber = "TKT-2026-" + String.format("%05d", (int)(Math.random() * 90000) + 10000);
+    String ticketNumber = newTicketNumber();
     var saved = inquiries.save(new CustomerInquiry(
       ticketNumber, name, email, phone, category,
       orderNumber, productSku, productName,

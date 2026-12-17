@@ -1,5 +1,45 @@
-export default {
-  async fetch(request, env) {
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' https: data: blob:",
+  "media-src 'self' https: data: blob:",
+  "connect-src 'self'",
+  "frame-src 'self' https://theheatingandplumbing.harsh942-mi.workers.dev",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "object-src 'none'",
+  'upgrade-insecure-requests',
+].join('; ');
+
+// Security headers for every response (pages, assets and API answers).
+// CSP: scripts only from this site and Stripe; styles inline allowed (Angular component styles);
+// images and banner videos may come from any https address because product images are supplier URLs.
+const SECURITY_HEADERS = {
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(self "https://js.stripe.com")',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+  'Content-Security-Policy': CSP,
+};
+
+function withSecurityHeaders(response) {
+  // Responses from fetch() are immutable, so copy before changing headers.
+  const res = new Response(response.body, response);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v);
+  res.headers.set('X-Frame-Options', 'DENY');
+  return res;
+}
+
+const worker = {
+  async fetch(request, env, ctx) {
+    return withSecurityHeaders(await worker.handle(request, env, ctx));
+  },
+
+  async handle(request, env) {
     const url = new URL(request.url);
 
     // First try serving product images directly from Cloudflare Assets
@@ -46,6 +86,15 @@ export default {
         // every visitor as one client (the Worker's address).
         const clientIp = request.headers.get('cf-connecting-ip');
         if (clientIp) headers.set('x-forwarded-for', clientIp);
+        // A visitor must never be able to claim to be the worker: drop these if sent from outside,
+        // then add our own. EDGE_SECRET is a worker secret (wrangler secret put EDGE_SECRET) with the
+        // same value as EDGE_SECRET on the Render service; it lets the server trust X-Client-IP.
+        headers.delete('x-edge-secret');
+        headers.delete('x-client-ip');
+        if (env.EDGE_SECRET) {
+          headers.set('x-edge-secret', env.EDGE_SECRET);
+          if (clientIp) headers.set('x-client-ip', clientIp);
+        }
         headers.set('x-portal', 'admin');
 
         return fetch(targetUrl.toString(), {
@@ -121,3 +170,5 @@ export default {
     );
   }
 };
+
+export default worker;

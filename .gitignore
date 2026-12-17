@@ -24,3 +24,6 @@ shopify/data/
 /data/
 admin/backend/data/
 shopify/backend/data/
+
+# Old compiled jars, not used by the Dockerfile (it builds from source)
+deploy/render/apps/

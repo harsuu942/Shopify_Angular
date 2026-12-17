@@ -14,6 +14,8 @@ public class ProductReview {
   private String productSku;
   private String category;
   private String author;
+  /** Accepted when a review is posted, never sent back out: the public reviews list must not reveal emails. */
+  @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
   private String authorEmail;
   private String customerKey;
   private String location;

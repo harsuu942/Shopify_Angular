@@ -1631,6 +1631,8 @@ export class App {
   trackingOrder = signal<Order | null>(null);
   trackLookupModalOpen = signal(false);
   trackLookupQuery = '';
+  /** Email or delivery postcode used for the order: needed to track an order without signing in. */
+  trackLookupVerify = '';
   trackLookupLoading = signal(false);
   trackLookupError = signal('');
 
@@ -1641,7 +1643,7 @@ export class App {
   // Floating Support / WhatsApp Widget & Complaint Claims
   supportWidgetOpen = signal(false);
   supportWidgetTab = signal<'callback' | 'claim' | 'track'>('callback');
-  trackingTicketInput = signal('TKT-2026-33885');
+  trackingTicketInput = signal('');
   trackingTicketResult = signal<any>(null);
   trackingTicketLoading = signal(false);
   trackingTicketError = signal('');
@@ -5216,7 +5218,9 @@ export class App {
     this.trackingOrder.set(o);
     const num = o.orderNumber || o.id;
     if (num) {
-      this.http.get<Order>(`/api/orders/track/${encodeURIComponent(num)}`).subscribe({
+      const verify = this.trackLookupVerify.trim() || o.customerEmail || '';
+      const headers = this.sessionAuth ? new HttpHeaders({ Authorization: this.authorizationValue() }) : undefined;
+      this.http.get<Order>(`/api/orders/track/${encodeURIComponent(num)}`, { headers, params: verify ? { verify } : {} }).subscribe({
         next: updated => {
           if (updated && (this.trackingOrder()?.id === o.id || this.trackingOrder()?.orderNumber === o.orderNumber)) {
             this.trackingOrder.set({ ...this.trackingOrder()!, ...updated });
@@ -5251,9 +5255,15 @@ export class App {
       this.trackLookupError.set('Please enter your order reference (e.g. ORD-2026-00104) or carrier consignment number.');
       return;
     }
+    const verify = this.trackLookupVerify.trim();
+    if (!verify && !this.sessionAuth) {
+      this.trackLookupError.set('Please also enter the email address or delivery postcode used for the order.');
+      return;
+    }
     this.trackLookupLoading.set(true);
     this.trackLookupError.set('');
-    this.http.get<Order>(`/api/orders/track/${encodeURIComponent(q)}`).subscribe({
+    const headers = this.sessionAuth ? new HttpHeaders({ Authorization: this.authorizationValue() }) : undefined;
+    this.http.get<Order>(`/api/orders/track/${encodeURIComponent(q)}`, { headers, params: verify ? { verify } : {} }).subscribe({
       next: order => {
         this.trackLookupLoading.set(false);
         if (order && (order.orderNumber || order.id)) {
@@ -5265,7 +5275,7 @@ export class App {
       },
       error: () => {
         this.trackLookupLoading.set(false);
-        this.trackLookupError.set(`No order found matching "${q}". Please check the reference in your email confirmation.`);
+        this.trackLookupError.set(`We couldn't find order "${q}" for that email or postcode. Please check both and try again.`);
       }
     });
   }
@@ -5291,13 +5301,15 @@ export class App {
   trackTicketByNumber(ticketRef?: string) {
     const ref = (ticketRef || this.trackingTicketInput()).trim();
     if (!ref) {
-      this.trackingTicketError.set('Please enter a ticket reference (e.g. TKT-2026-33885)');
+      this.trackingTicketError.set('Please enter your ticket reference (e.g. TKT-2026-7KQ4M9XZ)');
       return;
     }
     this.trackingTicketLoading.set(true);
     this.trackingTicketError.set('');
     this.trackingTicketResult.set(null);
-    this.http.get<any>(`/api/inquiries/track/${encodeURIComponent(ref)}`).subscribe({
+    const headers = this.sessionAuth ? new HttpHeaders({ Authorization: this.authorizationValue() }) : undefined;
+    const email = (this.supportQueryEmail || this.email || '').trim();
+    this.http.get<any>(`/api/inquiries/track/${encodeURIComponent(ref)}`, { headers, params: email ? { email } : {} }).subscribe({
       next: res => {
         this.trackingTicketLoading.set(false);
         this.trackingTicketResult.set(res);

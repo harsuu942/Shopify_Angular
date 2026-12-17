@@ -5,7 +5,7 @@ import {FormsModule} from '@angular/forms';
 import {bootstrapApplication, DomSanitizer, SafeHtml} from '@angular/platform-browser';
 import {catchError,finalize,forkJoin,of,throwError} from 'rxjs';
 
-type View='dashboard'|'products'|'customers'|'quotes'|'purchaseOrders'|'orders'|'promotions'|'inventory'|'inquiries'|'reviews'|'content'|'blogs'|'reports'|'audit'|'companies'|'banners'|'navigation'|'shippingSettings'|'themeSettings'|'access'|'noAccess';
+type View='dashboard'|'products'|'customers'|'quotes'|'purchaseOrders'|'orders'|'promotions'|'inventory'|'inquiries'|'reviews'|'content'|'blogs'|'reports'|'audit'|'companies'|'banners'|'navigation'|'shippingSettings'|'themeSettings'|'automation'|'access'|'noAccess';
 interface AdminBlogPost{id?:number;slug:string;title:string;excerpt:string;content:string;coverImage:string;category:string;tags:string;author:string;publishedAt:string;status:string;readTimeMinutes?:number;syncStatus?:string;lastSyncedAt?:string}
 interface ProductVariant{shippingWeightKg?:number|null;id?:number;ean:string;variantSku:string;configCode?:string;colour:string;baseColour:string;colourCode:string;paintType:string;heightMm?:number;widthMm?:number;depthMm?:number;panel:string;priceMinor:number;costMinor?:number;discountPercent?:number;stock:number;availability:string;productionTime:string;leadTime:string;watts?:number;btu?:number;warrantyYears?:number;imageUrl?:string;imageUrlsJson?:string;unlimitedStock?:boolean}
 interface Product{shippingWeightKg?:number|null;id?:number;sku:string;name:string;brand:string;category:string;description:string;priceMinor:number;costMinor?:number;stock:number;lowStockThreshold:number;discountPercent?:number;status:string;taxClass:string;shippingClass:string;imageUrl?:string;sourceUrl?:string;updatedAt?:string;syncStatus?:string;syncError?:string;lastSyncedAt?:string;variants:ProductVariant[];availability?:string;leadTime?:string;unlimitedStock?:boolean;staticContentId?:number;staticContentSlug?:string;documentsJson?:string;technicalDataJson?:string}
@@ -73,6 +73,7 @@ const authInterceptor=(req:any,next:any)=>{
  @if(canAccess('companySettings')) { <button (click)="openCompanySettings()">Company Settings</button> }
  @if(canAccess('shippingSettings')) { <button [class.active]="view()==='shippingSettings'" (click)="openShippingSettings()">Shipping Settings</button> }
  @if(canAccess('companySettings')) { <button [class.active]="view()==='themeSettings'" (click)="openThemeSettings()">Theme &amp; Colours</button> }
+ @if(canAccess('companySettings')) { <button [class.active]="view()==='automation'" (click)="openAutomation()">Automation</button> }
  @if(canAccess('access')) { <button [class.active]="view()==='access'" (click)="go('access')">Users &amp; Roles</button> }
  }</nav></aside>
  <section class="workspace"><header><button class="menu" (click)="navOpen.set(!navOpen())">☰</button><div class="header-search-wrap"><div class="header-search"><button class="search-submit" title="Search" (click)="searchAll()">⌕</button><input #globalSearchInput placeholder="Search products, orders or customers" [(ngModel)]="globalSearch" (input)="queueGlobalSearch()" (focus)="searchOpen.set(true)" (keyup.enter)="searchAll()"><button class="search-clear" title="Clear search" [class.visible]="globalSearch" (click)="clearGlobalSearch()">×</button><kbd (click)="focusGlobalSearch()">⌘ K</kbd></div>@if(searchOpen()&&globalSearch.trim()){<div class="header-popover search-popover"><div class="popover-title"><span>Search results</span><small>{{searching()?'Searching…':searchResults().length+' found'}}</small></div>@if(!searching()&&!searchResults().length){<div class="popover-empty">No matching products, customers, orders or quotations.</div>}@for(result of searchResults();track result.type+result.title){<button class="search-result" (click)="openSearchResult(result)"><i>{{result.icon}}</i><span><strong>{{result.title}}</strong><small>{{result.subtitle}}</small></span><b>{{result.type}} →</b></button>}<div class="search-hint">Press Enter to open the first result</div></div>}</div><div class="header-actions"><div class="header-control"><button class="icon-button" title="Notifications" [attr.aria-expanded]="notificationsOpen()" (click)="toggleNotifications()">♢@if(unreadNotifications()){<b></b>}</button>@if(notificationsOpen()){<div class="header-popover notifications-popover"><div class="popover-title"><span>Notifications</span><button (click)="markNotificationsRead()">Mark all read</button></div><button (click)="openNotification('inventory')"><i class="coral">!</i><span><strong>Low stock alert</strong><small>{{dashboardData()?.lowStock||0}} products are below their threshold</small></span></button><button (click)="openNotification('orders')"><i class="red">×</i><span><strong>Payment exceptions</strong><small>{{dashboardData()?.paymentExceptions||0}} orders need attention</small></span></button><button (click)="openNotification('quotes')"><i class="gold">◷</i><span><strong>Quotation follow-up</strong><small>{{dashboardData()?.openQuotes||0}} active quotations</small></span></button></div>}</div><div class="header-control"><button class="profile" [attr.aria-expanded]="profileOpen()" (click)="toggleProfile()"><span>{{initials()}}</span><span class="profile-copy"><strong>{{user()!.name}}</strong><small>{{roleLabel()}}</small></span><i>{{profileOpen()?'⌃':'⌄'}}</i></button>@if(profileOpen()){<div class="header-popover profile-popover"><div class="profile-summary"><span>{{initials()}}</span><div><strong>{{user()!.name}}</strong><small>{{user()!.email}}</small></div></div><button (click)="goFromProfile('dashboard')"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-dashboard"></use></svg>Dashboard</button><button (click)="goFromProfile('audit')"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-audit"></use></svg>View audit activity</button><hr><button class="danger-action" (click)="logout()"><svg class="profile-menu-icon" aria-hidden="true"><use href="#nav-logout"></use></svg>Sign out</button></div>}</div></div></header>
@@ -219,6 +220,7 @@ const authInterceptor=(req:any,next:any)=>{
   @if(view()==='purchaseOrders'){<ng-container *ngTemplateOutlet="purchaseOrdersView"></ng-container>}
   @if(view()==='shippingSettings'){<ng-container *ngTemplateOutlet="shippingSettingsView"></ng-container>}
   @if(view()==='themeSettings'){<ng-container *ngTemplateOutlet="themeSettingsView"></ng-container>}
+  @if(view()==='automation'){<ng-container *ngTemplateOutlet="automationView"></ng-container>}
   @if(view()==='orders'){<ng-container *ngTemplateOutlet="ordersView"></ng-container>}
   @if(view()==='promotions'){<ng-container *ngTemplateOutlet="promotionsView"></ng-container>}
   @if(view()==='inventory'){<ng-container *ngTemplateOutlet="inventoryView"></ng-container>}
@@ -1487,6 +1489,34 @@ const authInterceptor=(req:any,next:any)=>{
   </section>
 </div>
 }
+<ng-template #automationView>
+  <div class="page-head"><div><p class="eyebrow">SETTINGS</p><h1>Automation</h1><p>Lets the daily Claude product-list routine read your Google Drive sheets and add or update products without anyone signing in.</p></div></div>
+  <section class="panel">
+    <div class="panel-head"><div><h2>This browser</h2><p class="muted">The routine runs in the Claude desktop app's browser. Open this page there and switch it on once.</p></div></div>
+    @if(automationThisBrowser()){
+      <div class="automation-status on"><strong>On</strong> — this browser holds an automation key ({{automationThisBrowserName()}}). It can change products only: no orders, customers, settings or users.</div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="secondary" (click)="disableAutomationHere()">Switch off for this browser</button></div>
+    } @else {
+      <div class="automation-status">Off — this browser has no automation key.</div>
+      <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+        <label style="display:flex;gap:6px;align-items:center">Valid for <select [(ngModel)]="automationDays" name="automationDays"><option [ngValue]="30">30 days</option><option [ngValue]="90">90 days</option><option [ngValue]="180">180 days</option><option [ngValue]="365">365 days</option></select></label>
+        <button type="button" class="primary" [disabled]="automationBusy()" (click)="enableAutomationHere()">{{automationBusy() ? 'Switching on…' : 'Switch on for this browser'}}</button>
+      </div>
+      <small class="muted" style="display:block;margin-top:8px">The key is kept only in this browser and is never shown. Every change it makes appears in the Audit Log as "automation: …".</small>
+    }
+  </section>
+  <section class="panel" style="margin-top:16px">
+    <div class="panel-head"><div><h2>Automation keys</h2></div></div>
+    @if(!automationKeys().length){<p class="muted">No keys yet.</p>}@else{
+    <table><thead><tr><th>Name</th><th>Created by</th><th>Created</th><th>Expires</th><th>Last used</th><th>Status</th><th></th></tr></thead><tbody>
+      @for(k of automationKeys(); track k.id){
+        <tr><td>{{k.name}}</td><td>{{k.createdBy}}</td><td>{{k.createdAt | date:'d MMM y'}}</td><td>{{k.expiresAt | date:'d MMM y'}}</td><td>{{k.lastUsedAt ? (k.lastUsedAt | date:'d MMM y, HH:mm') : 'Never'}}</td>
+        <td>{{k.revoked ? 'Revoked' : (k.active ? 'Active' : 'Expired')}}</td>
+        <td>@if(k.active){<button type="button" class="link-btn" (click)="revokeAutomationKey(k)">Revoke</button>}</td></tr>
+      }
+    </tbody></table>}
+  </section>
+</ng-template>
 <ng-template #themeSettingsView>
   <div class="page-head"><div><p class="eyebrow">SETTINGS</p><h1>Theme &amp; Colours</h1><p>Every colour used on the storefront. Changes go live on the website as soon as you save.</p></div>
     <div class="head-actions" style="display:flex;gap:8px"><button type="button" class="secondary" (click)="resetAllTheme()">Reset all to default</button><button type="button" class="primary" [disabled]="savingTheme() || !themeDirty()" (click)="saveTheme()">{{savingTheme() ? 'Saving…' : 'Save colours'}}</button></div></div>
@@ -1961,7 +1991,7 @@ class App {
    const user = this.user();
    if (view === 'noAccess') return true;
    if (view === 'access') return !!user?.superAdmin;
-   if (view === 'themeSettings') return !!user?.modules?.includes('companySettings');
+   if (view === 'themeSettings' || view === 'automation') return !!user?.modules?.includes('companySettings');
    return !!user?.modules?.includes(view);
  }
 
@@ -2303,6 +2333,68 @@ class App {
  shippingPreviewWeight: number | null = null;
  shippingPreviewSuppliers = '';
  shippingPreviewResult = signal('');
+
+ automationKeys = signal<any[]>([]);
+ automationBusy = signal(false);
+ automationDays = 180;
+ automationThisBrowser = signal(!!localStorage.getItem('thp_automation_token'));
+ automationThisBrowserName = signal(localStorage.getItem('thp_automation_token_name') || '');
+
+ openAutomation() {
+   if (!this.canAccess('companySettings')) return;
+   this.go('automation');
+   this.loadAutomationKeys();
+ }
+
+ loadAutomationKeys() {
+   this.http.get<any[]>('/api/automation/tokens').subscribe({ next: keys => this.automationKeys.set(keys || []), error: () => this.notify('Could not load automation keys') });
+ }
+
+ /** Creates a products-only key and keeps it in this browser's storage for the daily routine. It is never displayed. */
+ enableAutomationHere() {
+   const name = 'Daily product list (' + new Date().toLocaleDateString('en-GB') + ')';
+   this.automationBusy.set(true);
+   this.http.post<any>('/api/automation/tokens', { name, days: this.automationDays }).subscribe({
+     next: res => {
+       localStorage.setItem('thp_automation_token', res.key);
+       localStorage.setItem('thp_automation_token_id', String(res.id));
+       localStorage.setItem('thp_automation_token_name', res.name);
+       this.automationThisBrowser.set(true);
+       this.automationThisBrowserName.set(res.name);
+       this.automationBusy.set(false);
+       this.notify('Automation switched on for this browser');
+       this.loadAutomationKeys();
+     },
+     error: err => { this.automationBusy.set(false); this.notify(err?.error?.message || 'Could not create the automation key'); }
+   });
+ }
+
+ disableAutomationHere() {
+   const id = localStorage.getItem('thp_automation_token_id');
+   const clear = () => {
+     ['thp_automation_token', 'thp_automation_token_id', 'thp_automation_token_name'].forEach(k => localStorage.removeItem(k));
+     this.automationThisBrowser.set(false);
+     this.automationThisBrowserName.set('');
+     this.loadAutomationKeys();
+   };
+   if (!id) { clear(); return; }
+   this.http.delete(`/api/automation/tokens/${id}`).subscribe({ next: () => { clear(); this.notify('Automation switched off and its key revoked'); }, error: () => { clear(); } });
+ }
+
+ revokeAutomationKey(k: any) {
+   if (!confirm(`Revoke "${k.name}"? The daily routine using it will stop working until a new key is switched on.`)) return;
+   this.http.delete(`/api/automation/tokens/${k.id}`).subscribe({
+     next: () => {
+       if (localStorage.getItem('thp_automation_token_id') === String(k.id)) {
+         ['thp_automation_token', 'thp_automation_token_id', 'thp_automation_token_name'].forEach(x => localStorage.removeItem(x));
+         this.automationThisBrowser.set(false);
+       }
+       this.notify('Key revoked');
+       this.loadAutomationKeys();
+     },
+     error: () => this.notify('Could not revoke the key')
+   });
+ }
 
  loadingTheme = signal(false);
  savingTheme = signal(false);

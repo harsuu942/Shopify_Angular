@@ -83,6 +83,7 @@ public class AuthController {
     var user = userOpt.get();
     String code = String.format("%06d", new java.security.SecureRandom().nextInt(1_000_000));
     user.setResetToken(code, java.time.Instant.now().plus(15, java.time.temporal.ChronoUnit.MINUTES));
+    RESET_FAILURES.remove(email.toLowerCase());
     users.save(user);
     // Never return the reset credential to the caller. Delivery must happen
     // through the configured mail provider so possession of the mailbox is
@@ -98,6 +99,9 @@ public class AuthController {
       "message", "If an account exists with this email address, a password reset code has been sent."
     ));
   }
+
+  private static final int MAX_RESET_FAILURES = 5;
+  private static final java.util.concurrent.ConcurrentHashMap<String, Integer> RESET_FAILURES = new java.util.concurrent.ConcurrentHashMap<>();
 
   @PostMapping("/reset-password")
   public ResponseEntity<?> resetPassword(@RequestBody Map<String,String> body) {
@@ -116,8 +120,17 @@ public class AuthController {
     }
     var user = userOpt.get();
     if (!user.isResetTokenValid(code)) {
+      // 5 wrong codes cancel the code, so a 6-digit code cannot be guessed by trying many.
+      int wrong = RESET_FAILURES.merge(email, 1, Integer::sum);
+      if (wrong >= MAX_RESET_FAILURES) {
+        user.clearResetToken();
+        users.save(user);
+        RESET_FAILURES.remove(email);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", "Too many incorrect codes. Please request a new code."));
+      }
       return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("message", "Invalid or expired verification code. Please request a new code."));
     }
+    RESET_FAILURES.remove(email);
     user.setPasswordHash(encoder.encode(newPassword));
     user.clearResetToken();
     users.save(user);
